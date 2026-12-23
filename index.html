@@ -30,7 +30,7 @@ html{color-scheme:dark}
 #video #sound{min-width:78px}
 #video #sound[aria-pressed=true]{color:#ffc06b}
 #video label{display:flex;align-items:center;gap:6px}
-@media(max-width:500px){#video header{gap:4px}#video header select{font-size:12px;width:calc(50% - 24px)}#video #swap{padding:5px 7px}}
+@media(max-width:500px){#video header{gap:4px}#video header select{font-size:clamp(10px,3vw,12px);width:calc(50% - 24px)}#video #swap{padding:5px 7px}}
 
 #video canvas{display:block;width:100%;touch-action:none}
 #video div{background:#17191c}
@@ -59,15 +59,27 @@ main header b{font-size:14px}
 </style>
 <h1>Наруто · 44 серия</h1>
 <nav><a href="#video">Видео</a><a href="#frames">10 кадров</a><a href="#benchmark">Скорость и память</a></nav>
-<p>Первые 4:38 · Озвучка 2×2 · Без субтитров. Выберите две версии и тяните разделитель на видео. Кнопка ⇄ меняет стороны.</p>
+<p>Первые 4:38 · Озвучка 2×2 · Без субтитров. Выберите любые две из пяти версий и тяните разделитель на видео. Кнопка ⇄ меняет стороны.</p>
 <section id="video" aria-label="Сравнение видео">
 <header>
-<select id="left" aria-label="Версия слева"><option value="orig" selected>Оригинал · 480p</option><option value="lanczos">Lanczos · 720p</option><option value="ai">Real-ESRGAN · 720p</option></select>
+<select id="left" aria-label="Версия слева">
+  <option value="orig">Оригинал · 480p</option>
+  <option value="lanczos">Lanczos · 720p</option>
+  <option value="ai">Real-ESRGAN · 720p</option>
+  <option value="jan" selected>AnimeJaNai SD · 720p</option>
+  <option value="apisr">APISR · 720p</option>
+</select>
 <button id="swap" aria-label="Поменять стороны" title="Поменять стороны">⇄</button>
-<select id="right" aria-label="Версия справа"><option value="orig">Оригинал · 480p</option><option value="lanczos">Lanczos · 720p</option><option value="ai" selected>Real-ESRGAN · 720p</option></select>
+<select id="right" aria-label="Версия справа">
+  <option value="orig">Оригинал · 480p</option>
+  <option value="lanczos">Lanczos · 720p</option>
+  <option value="ai">Real-ESRGAN · 720p</option>
+  <option value="jan">AnimeJaNai SD · 720p</option>
+  <option value="apisr" selected>APISR · 720p</option>
+</select>
 </header>
 <video hidden playsinline preload="metadata"></video>
-<div><canvas width="960" height="720" aria-label="Слева оригинал, справа Real-ESRGAN"></canvas></div>
+<div><canvas width="960" height="720" aria-label="Слева AnimeJaNai SD, справа APISR"></canvas></div>
 <input id="split" type="range" value="50" aria-label="Разделитель видео">
 <footer>
 <button id="play">Смотреть</button>
@@ -79,7 +91,7 @@ main header b{font-size:14px}
 </footer>
 <aside role="alert"></aside>
 </section>
-<script src="player.js?v=3"></script>
+<script src="player.js?v=5"></script>
 <section id="benchmark">
 <h2>Скорость и память</h2>
 <p>Таблица 1 · Apple M5 Pro · 48 ГиБ · 640×480 → 960×720. Пять проходов по 10 кадрам после прогрева. Время — среднее ± стандартное отклонение по проходам. P95 — 95-й процентиль задержки. Чтение и кодирование видео исключены.</p>

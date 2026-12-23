@@ -1,4 +1,4 @@
-// Each encoded frame holds the original, Real-ESRGAN and Lanczos versions.
+// All five views share one 1920×1920 video frame and one audio clock.
 // Draw both from the same decoded frame, including while paused or seeking.
 (() => {
   const player = document.querySelector('#video');
@@ -15,9 +15,11 @@
   const left = player.querySelector('#left');
   const right = player.querySelector('#right');
   const crops = {
-    orig: [0, 0, 640, 480],
-    ai: [0, 480, 960, 720],
-    lanczos: [0, 1200, 960, 720],
+    jan: [0, 0, 960, 720],
+    apisr: [960, 0, 960, 720],
+    ai: [0, 720, 960, 720],
+    lanczos: [960, 720, 960, 720],
+    orig: [0, 1440, 640, 480],
   };
   let pair = [left.value, right.value];
   function choose(side) {
@@ -37,7 +39,7 @@
   };
   const preview = new Image();
   preview.onload = draw;
-  preview.src = 'media/preview.jpg?v=3';
+  preview.src = 'media/preview.jpg?v=5';
 
   function draw() {
     const source = video.readyState >= 2 ? video : preview;
@@ -147,5 +149,5 @@
   document.onfullscreenchange = () => {
     screen.textContent = document.fullscreenElement ? 'Свернуть' : 'На весь экран';
   };
-  video.src = 'media/compare.mp4?v=3';
+  video.src = 'media/compare.mp4?v=5';
 })();
