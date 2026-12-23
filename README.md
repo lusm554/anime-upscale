@@ -1,0 +1,76 @@
+# Anime upscale · 480p → 720p
+
+Взяли «Наруто», серию 44. Один AVI. Два способа. Десять сцен.
+
+**Хочешь быстро — Lanczos. Хочешь чёткие линии — Real-ESRGAN AnimeVideo v3.**
+Смотри на глаза во второй строке. Потом на деревья в девятой. Видишь цену резкости.
+
+![Десять фрагментов. Слева оригинал, в центре Lanczos, справа Real-ESRGAN](frames/details.png)
+
+## Смотри целиком
+
+Скачай [ZIP](https://github.com/lusm554/anime-upscale/archive/refs/heads/main.zip).
+Распакуй. Открой [index.html](index.html) рядом с папкой frames.
+Выбери две версии. Тяни разделитель. Интернет больше не нужен.
+
+| Время | Оригинал 480p | Lanczos 720p | Real-ESRGAN AnimeVideo v3 720p |
+|---|---|---|---|
+| 02:56 | ![480 02:56](frames/480-01.png) | ![720 02:56](frames/720-01.png) | ![ai 02:56](frames/ai-01.png) |
+| 06:08 | ![480 06:08](frames/480-02.png) | ![720 06:08](frames/720-02.png) | ![ai 06:08](frames/ai-02.png) |
+| 07:12 | ![480 07:12](frames/480-03.png) | ![720 07:12](frames/720-03.png) | ![ai 07:12](frames/ai-03.png) |
+| 08:16 | ![480 08:16](frames/480-04.png) | ![720 08:16](frames/720-04.png) | ![ai 08:16](frames/ai-04.png) |
+| 09:53 | ![480 09:53](frames/480-05.png) | ![720 09:53](frames/720-05.png) | ![ai 09:53](frames/ai-05.png) |
+| 12:33 | ![480 12:33](frames/480-06.png) | ![720 12:33](frames/720-06.png) | ![ai 12:33](frames/ai-06.png) |
+| 14:09 | ![480 14:09](frames/480-07.png) | ![720 14:09](frames/720-07.png) | ![ai 14:09](frames/ai-07.png) |
+| 16:49 | ![480 16:49](frames/480-08.png) | ![720 16:49](frames/720-08.png) | ![ai 16:49](frames/ai-08.png) |
+| 18:57 | ![480 18:57](frames/480-09.png) | ![720 18:57](frames/720-09.png) | ![ai 18:57](frames/ai-09.png) |
+| 20:01 | ![480 20:01](frames/480-10.png) | ![720 20:01](frames/720-10.png) | ![ai 20:01](frames/ai-10.png) |
+
+## Что сделали
+
+- Вход — XviD, 640×480, 4:3, 23,976 кадра/с. Выход — 960×720. Геометрия та же.
+- Lanczos — увеличили всю серию. Взяли 10 кадров из MKV после H.264.
+- [Real-ESRGAN AnimeVideo v3](https://github.com/xinntao/Real-ESRGAN) — взяли те же 10 кадров из AVI. Модель дала 2560×1920. Уменьшили до 960×720 через Lanczos. Сохранили PNG до видеосжатия.
+- Сверили по номеру кадра. Новый код повторил все 10 нейросетевых PNG пиксель в пиксель на тестовом Mac.
+
+**Где подвох?** В 06:08 линии чище. В 02:56 модель угадывает лицо. В 18:57 листва теряет фактуру.
+Lanczos прошёл видеосжатие. Нейросетевые PNG — ещё нет. По стоп-кадрам мерцание не оценишь.
+
+## Запусти
+
+Python 3.11. Команды для macOS и Linux. FFmpeg идёт с imageio-ffmpeg.
+
+```sh
+git clone https://github.com/lusm554/anime-upscale.git
+cd anime-upscale
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install imageio-ffmpeg==0.8.2
+python lanczos.py input.avi lanczos.mkv --subs input.ass
+```
+
+Нужна нейросеть? В том же окружении скачай зависимости и веса.
+
+```sh
+python -m pip install -r requirements.txt
+curl -fL -O https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-animevideov3.pth
+python realesrgan.py input.avi neural.mkv --subs input.ass
+```
+
+Нет внешних субтитров? Убери `--subs input.ass`.
+Оба скрипта пишут H.264 в новый MKV. Копируют звук и встроенные субтитры.
+Старый файл не перезапишут. Битый звук тоже скопируют.
+
+Нейросеть работает на CPU. Бери видео с постоянной частотой кадров, квадратными пикселями и стартом звука и видео с нуля. Сначала проверь короткий отрывок.
+
+## Проверь
+
+```sh
+ANIME_WEIGHTS=realesr-animevideov3.pth python -m unittest -v
+```
+
+Тест создаёт три светлых кадра, две звуковые дорожки и субтитры.
+Проверяет размер, число кадров, яркость и дорожки.
+
+Кадры из «Наруто» приведены для сравнения методов. Права у правообладателей сериала.
+Веса — из [официального релиза](https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0).
