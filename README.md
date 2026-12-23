@@ -7,14 +7,29 @@
 Кнопка ⇄ меняет стороны. Громкость на старте — 15%.
 Три версии в одном потоке. Одна перемотка. Для сайта видео сжато повторно.
 
-Для стоп-кадров выбери любые две версии.
+На стоп-кадрах ещё две модели — AnimeJaNai SD и APISR. [Сравнить скорость](https://lusm554.github.io/anime-upscale/#benchmark).
 
-Взяли «Наруто», серию 44. Один AVI. Два способа. Десять сцен.
+Взяли «Наруто», серию 44. Один AVI. Четыре способа. Десять сцен.
 
 **Хочешь быстро — Lanczos. Хочешь чёткие линии — Real-ESRGAN AnimeVideo v3.**
 Смотри на глаза во второй строке. Потом на деревья в девятой. Видишь цену резкости.
 
-![Десять фрагментов. Слева оригинал, в центре Lanczos, справа Real-ESRGAN](frames/details.png)
+![Десять фрагментов. Оригинал, Lanczos, Real-ESRGAN, AnimeJaNai SD и APISR](frames/details.png)
+
+## Таблица 1. Скорость и память
+
+| Метод | Параметры, млн | мс/кадр ↓ | P95, мс ↓ | Кадр/с ↑ | CPU, мс/кадр ↓ | RSS, МиБ ↓ | MPS, МиБ ↓ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lanczos · CPU | — | 0,57 ± 0,01 | 0,59 | 1757,6 | 5,93 | 72,7 | — |
+| AnimeJaNai SD V1 β34 · 2× | 0,601 | 29,29 ± 0,85 | 31,18 | 34,1 | 9,04 | 439,3 | 80,7 |
+| Real-ESRGAN AnimeVideo v3 · 4× | 0,621 | 40,70 ± 0,64 | 43,35 | 24,6 | 19,89 | 460,2 | 80,8 |
+| APISR RRDB · 2× | 4,473 | 79,89 ± 0,59 | 81,74 | 12,5 | 12,31 | 467,6 | 406,4 |
+
+Apple M5 Pro · 48 ГиБ · 640×480 → 960×720. Пять проходов по 10 кадрам после прогрева. Время — среднее ± стандартное отклонение по проходам. P95 — 95-й процентиль задержки. Чтение и кодирование видео исключены.
+
+CPU — время всех потоков. RSS — пик памяти процесса. MPS — наблюдаемый пик памяти тензоров GPU. Память общая, столбцы не складываются.
+
+[Методика и команды](BENCHMARK.md) · [Сырые замеры](results/)
 
 ## Смотри офлайн
 
@@ -22,28 +37,25 @@
 Распакуй. Открой [index.html](index.html) рядом с папкой frames.
 Интернет больше не нужен.
 
-| Время | Оригинал 480p | Lanczos 720p | Real-ESRGAN AnimeVideo v3 720p |
-|---|---|---|---|
-| 02:56 | ![480 02:56](frames/480-01.png) | ![720 02:56](frames/720-01.png) | ![ai 02:56](frames/ai-01.png) |
-| 06:08 | ![480 06:08](frames/480-02.png) | ![720 06:08](frames/720-02.png) | ![ai 06:08](frames/ai-02.png) |
-| 07:12 | ![480 07:12](frames/480-03.png) | ![720 07:12](frames/720-03.png) | ![ai 07:12](frames/ai-03.png) |
-| 08:16 | ![480 08:16](frames/480-04.png) | ![720 08:16](frames/720-04.png) | ![ai 08:16](frames/ai-04.png) |
-| 09:53 | ![480 09:53](frames/480-05.png) | ![720 09:53](frames/720-05.png) | ![ai 09:53](frames/ai-05.png) |
-| 12:33 | ![480 12:33](frames/480-06.png) | ![720 12:33](frames/720-06.png) | ![ai 12:33](frames/ai-06.png) |
-| 14:09 | ![480 14:09](frames/480-07.png) | ![720 14:09](frames/720-07.png) | ![ai 14:09](frames/ai-07.png) |
-| 16:49 | ![480 16:49](frames/480-08.png) | ![720 16:49](frames/720-08.png) | ![ai 16:49](frames/ai-08.png) |
-| 18:57 | ![480 18:57](frames/480-09.png) | ![720 18:57](frames/720-09.png) | ![ai 18:57](frames/ai-09.png) |
-| 20:01 | ![480 20:01](frames/480-10.png) | ![720 20:01](frames/720-10.png) | ![ai 20:01](frames/ai-10.png) |
+| Время | Оригинал 480p | Lanczos 720p | Real-ESRGAN AnimeVideo v3 720p | AnimeJaNai SD 720p | APISR 720p |
+|---|---|---|---|---|---|
+| 02:56 | ![480 02:56](frames/480-01.png) | ![720 02:56](frames/720-01.png) | ![ai 02:56](frames/ai-01.png) | ![AnimeJaNai](frames/jan-01.png) | ![APISR](frames/apisr-01.png) |
+| 06:08 | ![480 06:08](frames/480-02.png) | ![720 06:08](frames/720-02.png) | ![ai 06:08](frames/ai-02.png) | ![AnimeJaNai](frames/jan-02.png) | ![APISR](frames/apisr-02.png) |
+| 07:12 | ![480 07:12](frames/480-03.png) | ![720 07:12](frames/720-03.png) | ![ai 07:12](frames/ai-03.png) | ![AnimeJaNai](frames/jan-03.png) | ![APISR](frames/apisr-03.png) |
+| 08:16 | ![480 08:16](frames/480-04.png) | ![720 08:16](frames/720-04.png) | ![ai 08:16](frames/ai-04.png) | ![AnimeJaNai](frames/jan-04.png) | ![APISR](frames/apisr-04.png) |
+| 09:53 | ![480 09:53](frames/480-05.png) | ![720 09:53](frames/720-05.png) | ![ai 09:53](frames/ai-05.png) | ![AnimeJaNai](frames/jan-05.png) | ![APISR](frames/apisr-05.png) |
+| 12:33 | ![480 12:33](frames/480-06.png) | ![720 12:33](frames/720-06.png) | ![ai 12:33](frames/ai-06.png) | ![AnimeJaNai](frames/jan-06.png) | ![APISR](frames/apisr-06.png) |
+| 14:09 | ![480 14:09](frames/480-07.png) | ![720 14:09](frames/720-07.png) | ![ai 14:09](frames/ai-07.png) | ![AnimeJaNai](frames/jan-07.png) | ![APISR](frames/apisr-07.png) |
+| 16:49 | ![480 16:49](frames/480-08.png) | ![720 16:49](frames/720-08.png) | ![ai 16:49](frames/ai-08.png) | ![AnimeJaNai](frames/jan-08.png) | ![APISR](frames/apisr-08.png) |
+| 18:57 | ![480 18:57](frames/480-09.png) | ![720 18:57](frames/720-09.png) | ![ai 18:57](frames/ai-09.png) | ![AnimeJaNai](frames/jan-09.png) | ![APISR](frames/apisr-09.png) |
+| 20:01 | ![480 20:01](frames/480-10.png) | ![720 20:01](frames/720-10.png) | ![ai 20:01](frames/ai-10.png) | ![AnimeJaNai](frames/jan-10.png) | ![APISR](frames/apisr-10.png) |
 
 ## Что сделали
 
 - Вход — XviD, 640×480, 4:3, 23,976 кадра/с. Выход — 960×720. Геометрия та же.
-- Lanczos — увеличили всю серию. Взяли 10 кадров из MKV после H.264.
-- [Real-ESRGAN AnimeVideo v3](https://github.com/xinntao/Real-ESRGAN) — взяли те же 10 кадров из AVI. Модель дала 2560×1920. Уменьшили до 960×720 через Lanczos. Сохранили PNG до видеосжатия.
-- Сверили по номеру кадра. Новый код повторил все 10 нейросетевых PNG пиксель в пиксель на тестовом Mac.
-
-**Где подвох?** В 06:08 линии чище. В 02:56 модель угадывает лицо. В 18:57 листва теряет фактуру.
-Lanczos прошёл видеосжатие. Нейросетевые PNG — ещё нет. По стоп-кадрам мерцание не оценишь.
+- Один вход для всех. Стоп-кадры берём из оригинала. Сохраняем PNG до видеосжатия.
+- Lanczos сразу даёт 720 строк. AnimeVideo v3 увеличивает в 4 раза. APISR RRDB и AnimeJaNai SD V1 beta 34 — в 2 раза. Затем уменьшаем до 720 строк через Lanczos.
+- Смотри 08:16. APISR стирает точки. AnimeJaNai меняет узор. Real-ESRGAN оставляет больше точек. Резче не всегда точнее.
 
 ## Запусти
 

@@ -45,8 +45,20 @@ html{color-scheme:dark}
 #video #screen{order:1}#video #seek{order:2;flex-basis:100%;margin:6px 0}
 #video #sound{order:3}#video label{order:4;flex:1}#video #volume{flex:1}
 #video output{font-size:14px}#video #play{min-width:86px}}
+#benchmark{border-top:1px solid #454952;margin-top:32px}
+#benchmark article{overflow:auto}
+table{width:100%;border-collapse:collapse;font:14px system-ui;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:12px 8px;border-bottom:1px solid #3a3e46}
+td{white-space:nowrap}
+tr>:first-child{text-align:left;max-width:196px;white-space:normal}
+tbody tr:nth-child(2){background:#232922}
+thead,a{color:#ffbf62}
+main header select{max-width:36%}
+main header b{font-size:14px}
+@media(max-width:560px){main header b{order:-1;width:100%;text-align:center}main header select{max-width:48%}}
 </style>
 <h1>Наруто · 44 серия</h1>
+<nav><a href="#video">Видео</a><a href="#frames">10 кадров</a><a href="#benchmark">Скорость и память</a></nav>
 <p>Первые 4:38 · Озвучка 2×2 · Без субтитров. Выберите две версии и тяните разделитель на видео. Кнопка ⇄ меняет стороны.</p>
 <section id="video" aria-label="Сравнение видео">
 <header>
@@ -68,9 +80,20 @@ html{color-scheme:dark}
 <aside role="alert"></aside>
 </section>
 <script src="player.js?v=3"></script>
-<h2 id="frames">10 стоп-кадров</h2>
-<p>Выберите версии слева и справа и двигайте разделитель. Кнопки под кадром показывают выбранную версию целиком.</p>
-<p>Оригинал 640×480 масштабируется браузером. Lanczos — кадр из перекодированной серии. Real-ESRGAN AnimeVideo v3 — обработка оригинала в 4× с уменьшением до 960×720.</p>
+<section id="benchmark">
+<h2>Скорость и память</h2>
+<p>Таблица 1 · Apple M5 Pro · 48 ГиБ · 640×480 → 960×720. Пять проходов по 10 кадрам после прогрева. Время — среднее ± стандартное отклонение по проходам. P95 — 95-й процентиль задержки. Чтение и кодирование видео исключены.</p>
+<article tabindex="0" aria-label="Результаты измерений"><table><thead><tr><th>Метод</th><th>Параметры, млн</th><th>мс/кадр ↓</th><th>P95, мс ↓</th><th>Кадр/с ↑</th><th>CPU, мс/кадр ↓</th><th>RSS, МиБ ↓</th><th>MPS, МиБ ↓</th></tr></thead>
+<tbody><tr><td>Lanczos · CPU</td><td>—</td><td>0,57 ± 0,01</td><td>0,59</td><td>1757,6</td><td>5,93</td><td>72,7</td><td>—</td></tr>
+<tr><td>AnimeJaNai SD V1 β34 · 2×</td><td>0,601</td><td>29,29 ± 0,85</td><td>31,18</td><td>34,1</td><td>9,04</td><td>439,3</td><td>80,7</td></tr>
+<tr><td>Real-ESRGAN AnimeVideo v3 · 4×</td><td>0,621</td><td>40,70 ± 0,64</td><td>43,35</td><td>24,6</td><td>19,89</td><td>460,2</td><td>80,8</td></tr>
+<tr><td>APISR RRDB · 2×</td><td>4,473</td><td>79,89 ± 0,59</td><td>81,74</td><td>12,5</td><td>12,31</td><td>467,6</td><td>406,4</td></tr></tbody></table></article>
+<p>CPU — время всех потоков. RSS — пик памяти процесса. MPS — наблюдаемый пик памяти тензоров GPU. Память общая, столбцы не складываются.</p>
+<a href="https://github.com/lusm554/anime-upscale/blob/main/BENCHMARK.md">Методика и веса</a> · <a href="https://github.com/lusm554/anime-upscale/tree/main/results">Исходные замеры</a>
+</section>
+<h2 id="frames">10 кадров · 5 версий</h2>
+<p>Выберите пару для всех сцен или меняйте её для каждого кадра отдельно. На 08:16 сравните точки вокруг глаза. Все четыре метода получили один исходный PNG без повторного видеосжатия.</p>
+<nav id="pair" aria-label="Пара для всех кадров"></nav>
 <nav>
 <a href="#s1">01</a>
 <a href="#s2">02</a>
@@ -90,6 +113,8 @@ html{color-scheme:dark}
 <option value="0">480p</option>
 <option value="1">Lanczos</option>
 <option value="2">Real-ESRGAN</option>
+<option value="3">AnimeJaNai SD</option>
+<option value="4">APISR</option>
 </select>
 <b>
 </b>
@@ -97,6 +122,8 @@ html{color-scheme:dark}
 <option value="0">480p</option>
 <option value="1">Lanczos</option>
 <option value="2">Real-ESRGAN</option>
+<option value="3">AnimeJaNai SD</option>
+<option value="4">APISR</option>
 </select>
 </header>
 <div>
@@ -109,6 +136,8 @@ html{color-scheme:dark}
 <button>480p</button>
 <button>Lanczos</button>
 <button>Real-ESRGAN</button>
+<button>AnimeJaNai SD</button>
+<button>APISR</button>
 <button>Разделить</button>
 </nav>
 </section>
@@ -127,15 +156,15 @@ function addScene(time, index) {
   const [left, right] = scene.querySelectorAll('select');
   const viewport = scene.querySelector('div');
   const slider = scene.querySelector('input');
-  const images = ['480', '720', 'ai'].map((key, i) => {
+  const images = ['480', '720', 'ai', 'jan', 'apisr'].map((key, i) => {
     const image = new Image();
     image.loading = 'lazy';
-    image.src = 'frames/' + key + '-' + number + '.png';
+    image.src = 'frames/' + key + '-' + number + '.png?v=4';
     image.alt = time + ' · ' + left.options[i].text;
     return image;
   });
-  left.value = '1';
-  right.value = '2';
+  left.value = '3';
+  right.value = '4';
 
   function split() {
     const pair = left.value + right.value;
@@ -172,5 +201,29 @@ function addScene(time, index) {
   split();
 }
 times.forEach(addScene);
+const controls = document.querySelector('#pair');
+const [first, second] = [...document.querySelectorAll('#s1 select')].map((menu, i) => {
+  const copy = menu.cloneNode(true);
+  copy.value = menu.value;
+  copy.setAttribute('aria-label', i ? 'Справа для всех кадров' : 'Слева для всех кадров');
+  return copy;
+});
+const swap = document.createElement('button');
+swap.textContent = '⇄';
+swap.setAttribute('aria-label', 'Поменять стороны во всех кадрах');
+controls.append(first, swap, second);
+function applyPair() {
+  document.querySelectorAll('main section').forEach(scene => {
+    const [left, right] = scene.querySelectorAll('select');
+    left.value = first.value;
+    right.value = second.value;
+    left.onchange();
+  });
+}
+first.onchange = second.onchange = applyPair;
+swap.onclick = () => {
+  [first.value, second.value] = [second.value, first.value];
+  applyPair();
+};
 </script>
 </html>
