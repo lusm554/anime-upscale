@@ -3,8 +3,9 @@
 (() => {
   const player = document.querySelector('#video');
   const video = player.querySelector('video');
-  const canvas = player.querySelector('canvas');
-  const context = canvas.getContext('2d', {alpha: false});
+  const viewport = player.querySelector('#viewport');
+  const back = viewport.querySelector('.back').getContext('2d', {alpha: false});
+  const front = viewport.querySelector('.front').getContext('2d', {alpha: false});
   const split = player.querySelector('#split');
   const seek = player.querySelector('#seek');
   const play = player.querySelector('#play');
@@ -28,7 +29,7 @@
       else left.value = pair[1];
     }
     pair = [left.value, right.value];
-    canvas.setAttribute('aria-label', 'Слева ' + left.selectedOptions[0].text +
+    viewport.setAttribute('aria-label', 'Слева ' + left.selectedOptions[0].text +
         ', справа ' + right.selectedOptions[0].text);
     draw();
   }
@@ -39,19 +40,13 @@
   };
   const preview = new Image();
   preview.onload = draw;
-  preview.src = 'media/preview.jpg?v=5';
+  preview.src = 'media/preview.jpg?v=6';
 
   function draw() {
     const source = video.readyState >= 2 ? video : preview;
     if (source === preview && !preview.naturalWidth) return;
-    const x = Math.round(960 * split.value / 100);
-    context.drawImage(source, ...crops[right.value], 0, 0, 960, 720);
-    context.save();
-    context.beginPath();
-    context.rect(0, 0, x, 720);
-    context.clip();
-    context.drawImage(source, ...crops[left.value], 0, 0, 960, 720);
-    context.restore();
+    back.drawImage(source, ...crops[right.value], 0, 0, 960, 720);
+    front.drawImage(source, ...crops[left.value], 0, 0, 960, 720);
   }
 
   function frame() {
@@ -71,21 +66,33 @@
     video.addEventListener(event, draw);
   }
 
-  split.oninput = () => {
-    canvas.parentNode.style.setProperty('--x', split.value + '%');
-    draw();
-  };
-  function drag(event) {
-    const box = canvas.getBoundingClientRect();
-    split.value = (event.clientX - box.left) / box.width * 100;
-    split.oninput();
+  // The compositor moves the wipe. Only video frames and source changes
+  // update the two canvases, even while dragging on a paused frame.
+  let pending = 0;
+  let bounds;
+  function updateSplit() {
+    if (pending) return;
+    pending = requestAnimationFrame(() => {
+      pending = 0;
+      viewport.style.setProperty('--x', split.value + '%');
+    });
   }
-  canvas.onpointerdown = event => {
-    canvas.setPointerCapture(event.pointerId);
+  split.oninput = updateSplit;
+  function drag(event) {
+    split.valueAsNumber = (event.clientX - bounds.left) * 100 / bounds.width;
+    updateSplit();
+  }
+  viewport.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    bounds = viewport.getBoundingClientRect();
+    viewport.setPointerCapture(event.pointerId);
     drag(event);
   };
-  canvas.onpointermove = event => {
-    if (canvas.hasPointerCapture(event.pointerId)) drag(event);
+  viewport.onpointermove = event => {
+    if (viewport.hasPointerCapture(event.pointerId)) drag(event);
+  };
+  viewport.onpointerup = event => {
+    if (viewport.hasPointerCapture(event.pointerId)) drag(event);
   };
 
   function clock(seconds) {
@@ -149,5 +156,5 @@
   document.onfullscreenchange = () => {
     screen.textContent = document.fullscreenElement ? 'Свернуть' : 'На весь экран';
   };
-  video.src = 'media/compare.mp4?v=5';
+  video.src = 'media/compare.mp4?v=6';
 })();
