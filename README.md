@@ -1,5 +1,8 @@
 # Anime upscale · 480p → 720p
 
+**[Сравнить 10 кадров онлайн на GitHub Pages](https://lusm554.github.io/anime-upscale/)**
+Выбери две версии. Тяни разделитель.
+
 Взяли «Наруто», серию 44. Один AVI. Два способа. Десять сцен.
 
 **Хочешь быстро — Lanczos. Хочешь чёткие линии — Real-ESRGAN AnimeVideo v3.**
@@ -7,11 +10,11 @@
 
 ![Десять фрагментов. Слева оригинал, в центре Lanczos, справа Real-ESRGAN](frames/details.png)
 
-## Смотри целиком
+## Смотри офлайн
 
 Скачай [ZIP](https://github.com/lusm554/anime-upscale/archive/refs/heads/main.zip).
 Распакуй. Открой [index.html](index.html) рядом с папкой frames.
-Выбери две версии. Тяни разделитель. Интернет больше не нужен.
+Интернет больше не нужен.
 
 | Время | Оригинал 480p | Lanczos 720p | Real-ESRGAN AnimeVideo v3 720p |
 |---|---|---|---|
