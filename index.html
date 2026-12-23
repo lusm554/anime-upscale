@@ -20,8 +20,38 @@ button:hover{border-color:orange}
 nav{justify-content:center}
 nav a{color:#ffc06b;text-decoration:none;padding:6px}
 html{color-scheme:dark}
+#video{margin:16px auto 36px}
+#video header{gap:8px;font-weight:600;font-size:clamp(13px,3vw,16px)}
+#video header span{color:#ffbf62}
+#video canvas{display:block;width:100%;touch-action:none}
+#video div{background:#17191c}
+#video div:after{pointer-events:none;box-shadow:0 0 6px #000}
+#video footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+#video output{font-variant-numeric:tabular-nums}
+#video #seek{flex:1;min-width:110px}
+#video #play{background:#ffc06b;color:#151515;font-weight:600;min-width:105px}
+#video:fullscreen{background:#101215;display:flex;flex-direction:column;justify-content:center;padding:0 12px;margin:0}
+#video:fullscreen>*{width:100%;max-width:calc((100dvh - 178px)*4/3);margin-inline:auto}
+@media(max-width:600px){#video footer{gap:6px}#video button{font-size:13px}#seek{order:4;flex-basis:100%!important;margin:6px 0}}
 </style>
 <h1>Наруто · 44 серия</h1>
+<p>Первые 4:38 · Озвучка 2×2 · Без субтитров. Тяните линию прямо на видео или двигайте ползунок под ним.</p>
+<section id="video" aria-label="Сравнение видео">
+<header>Оригинал · 480p <span>Real-ESRGAN · 720p</span></header>
+<video hidden playsinline preload="metadata"></video>
+<div><canvas width="960" height="720" aria-label="Слева оригинал, справа Real-ESRGAN"></canvas></div>
+<input id="split" type="range" value="50" aria-label="Разделитель видео">
+<footer>
+<button id="play">Смотреть</button>
+<output>0:00 / 4:38</output>
+<input type="range" id="seek" min="0" value="0" step="0.01" disabled aria-label="Время видео">
+<button id="sound">Выключить звук</button>
+<button id="screen">На весь экран</button>
+</footer>
+<aside role="alert"></aside>
+</section>
+<script src="player.js"></script>
+<h2 id="frames">10 стоп-кадров</h2>
 <p>Выберите версии слева и справа и двигайте разделитель. Кнопки под кадром показывают выбранную версию целиком.</p>
 <p>Оригинал 640×480 масштабируется браузером. Lanczos — кадр из перекодированной серии. Real-ESRGAN AnimeVideo v3 — обработка оригинала в 4× с уменьшением до 960×720.</p>
 <nav>
