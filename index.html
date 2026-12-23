@@ -83,11 +83,12 @@ main header b{font-size:14px}
 <section id="benchmark">
 <h2>Скорость и память</h2>
 <p>Таблица 1 · Apple M5 Pro · 48 ГиБ · 640×480 → 960×720. Пять проходов по 10 кадрам после прогрева. Время — среднее ± стандартное отклонение по проходам. P95 — 95-й процентиль задержки. Чтение и кодирование видео исключены.</p>
-<article tabindex="0" aria-label="Результаты измерений"><table><thead><tr><th>Метод</th><th>Параметры, млн</th><th>мс/кадр ↓</th><th>P95, мс ↓</th><th>Кадр/с ↑</th><th>CPU, мс/кадр ↓</th><th>RSS, МиБ ↓</th><th>MPS, МиБ ↓</th></tr></thead>
-<tbody><tr><td>Lanczos · CPU</td><td>—</td><td>0,57 ± 0,01</td><td>0,59</td><td>1757,6</td><td>5,93</td><td>72,7</td><td>—</td></tr>
-<tr><td>AnimeJaNai SD V1 β34 · 2×</td><td>0,601</td><td>29,29 ± 0,85</td><td>31,18</td><td>34,1</td><td>9,04</td><td>439,3</td><td>80,7</td></tr>
-<tr><td>Real-ESRGAN AnimeVideo v3 · 4×</td><td>0,621</td><td>40,70 ± 0,64</td><td>43,35</td><td>24,6</td><td>19,89</td><td>460,2</td><td>80,8</td></tr>
-<tr><td>APISR RRDB · 2×</td><td>4,473</td><td>79,89 ± 0,59</td><td>81,74</td><td>12,5</td><td>12,31</td><td>467,6</td><td>406,4</td></tr></tbody></table></article>
+<article tabindex="0" aria-label="Результаты измерений"><table><thead><tr><th>Метод</th><th>Вся серия<br>≈ мин:с ↓</th><th>Параметры, млн</th><th>мс/кадр ↓</th><th>P95, мс ↓</th><th>Кадр/с ↑</th><th>CPU, мс/кадр ↓</th><th>RSS, МиБ ↓</th><th>MPS, МиБ ↓</th></tr></thead>
+<tbody><tr><td>Lanczos · CPU</td><td><b>00:19</b></td><td>—</td><td>0,57 ± 0,01</td><td>0,59</td><td>1757,6</td><td>5,93</td><td>72,7</td><td>—</td></tr>
+<tr><td>AnimeJaNai SD V1 β34 · 2×</td><td><b>16:14</b></td><td>0,601</td><td>29,29 ± 0,85</td><td>31,18</td><td>34,1</td><td>9,04</td><td>439,3</td><td>80,7</td></tr>
+<tr><td>Real-ESRGAN AnimeVideo v3 · 4×</td><td><b>22:34</b></td><td>0,621</td><td>40,70 ± 0,64</td><td>43,35</td><td>24,6</td><td>19,89</td><td>460,2</td><td>80,8</td></tr>
+<tr><td>APISR RRDB · 2×</td><td><b>44:18</b></td><td>4,473</td><td>79,89 ± 0,59</td><td>81,74</td><td>12,5</td><td>12,31</td><td>467,6</td><td>406,4</td></tr></tbody></table></article>
+<p>Оценка для всей 44-й серии (23:08) = 33 276 кадров × среднее время кадра до округления. Формат — мин:с. Загрузка модели, декодирование и запись видео в расчёт не входят.</p>
 <p>CPU — время всех потоков. RSS — пик памяти процесса. MPS — наблюдаемый пик памяти тензоров GPU. Память общая, столбцы не складываются.</p>
 <a href="https://github.com/lusm554/anime-upscale/blob/main/BENCHMARK.md">Методика и веса</a> · <a href="https://github.com/lusm554/anime-upscale/tree/main/results">Исходные замеры</a>
 </section>
