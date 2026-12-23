@@ -41,3 +41,7 @@ class VideoTest(unittest.TestCase):
 
     def test_lanczos(self):
         self.check_video('lanczos.py')
+
+    @unittest.skipUnless(os.getenv('ANIME_WEIGHTS'), 'Set ANIME_WEIGHTS')
+    def test_neural(self):
+        self.check_video('realesrgan.py', '--weights', os.environ['ANIME_WEIGHTS'])
