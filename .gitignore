@@ -7,3 +7,5 @@ __pycache__/
 *.ass
 .DS_Store
 !media/compare.mp4
+*.onnx
+local-run/
