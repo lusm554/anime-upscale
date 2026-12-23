@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-# Python 3.11: brew install python@3.11  (macOS)
-# python3.11 -m venv .venv && source .venv/bin/activate
-# python -m pip install -r requirements.txt
+# Install uv: brew install uv (macOS) or https://docs.astral.sh/uv/
+# From the repository root: uv sync --locked --extra neural
 # curl -fL -O https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-animevideov3.pth
-# python realesrgan.py input.avi neural.mkv --subs input.ass
+# uv run --locked --extra neural realesrgan.py input.avi neural.mkv --subs input.ass
 """Stream square-pixel CFR video through Real-ESRGAN AnimeVideo v3."""
 
 import hashlib

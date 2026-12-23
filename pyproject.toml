@@ -1,0 +1,13 @@
+[project]
+name = "anime-upscale"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"
+dependencies = ["imageio-ffmpeg==0.8.2"]
+
+[project.optional-dependencies]
+neural = [
+    "av==18.1.1",
+    "numpy==2.4.6",
+    "pillow==13.0.0",
+    "torch==2.16.0",
+]

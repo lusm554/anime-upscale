@@ -41,23 +41,20 @@ Lanczos прошёл видеосжатие. Нейросетевые PNG — е
 
 ## Запусти
 
-Python 3.11. Команды для macOS и Linux. FFmpeg идёт с imageio-ffmpeg.
+Установи [uv](https://docs.astral.sh/uv/getting-started/installation/). На Mac — `brew install uv`.
+uv сам скачает Python 3.11 и зависимости из `uv.lock`. FFmpeg идёт с imageio-ffmpeg.
 
 ```sh
 git clone https://github.com/lusm554/anime-upscale.git
 cd anime-upscale
-python3.11 -m venv .venv
-source .venv/bin/activate
-python -m pip install imageio-ffmpeg==0.8.2
-python lanczos.py input.avi lanczos.mkv --subs input.ass
+uv run --locked lanczos.py input.avi lanczos.mkv --subs input.ass
 ```
 
-Нужна нейросеть? В том же окружении скачай зависимости и веса.
+Нужна нейросеть? Скачай веса. Флаг `--extra neural` добавит PyTorch и остальные зависимости.
 
 ```sh
-python -m pip install -r requirements.txt
 curl -fL -O https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-animevideov3.pth
-python realesrgan.py input.avi neural.mkv --subs input.ass
+uv run --locked --extra neural realesrgan.py input.avi neural.mkv --subs input.ass
 ```
 
 Нет внешних субтитров? Убери `--subs input.ass`.
@@ -69,7 +66,7 @@ python realesrgan.py input.avi neural.mkv --subs input.ass
 ## Проверь
 
 ```sh
-ANIME_WEIGHTS=realesr-animevideov3.pth python -m unittest -v
+ANIME_WEIGHTS=realesr-animevideov3.pth uv run --locked --extra neural python -m unittest -v
 ```
 
 Тест создаёт три светлых кадра, две звуковые дорожки и субтитры.

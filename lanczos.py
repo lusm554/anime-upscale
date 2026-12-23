@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-# Python 3.11: brew install python@3.11  (macOS)
-# python3.11 -m venv .venv && source .venv/bin/activate
-# python -m pip install imageio-ffmpeg==0.8.2
-# python lanczos.py input.avi lanczos.mkv --subs input.ass
+# Install uv: brew install uv (macOS) or https://docs.astral.sh/uv/
+# From the repository root: uv sync --locked
+# uv run --locked lanczos.py input.avi lanczos.mkv --subs input.ass
 """Upscale video to 720 lines and copy audio and subtitle tracks."""
 
 import argparse
