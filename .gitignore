@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pth
+*.mkv
+*.avi
+*.mp4
+*.ass
+.DS_Store
