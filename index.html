@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang=ru>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>Наруто • Сравнение 44-й серии</title>
+<style>
+body{background:#101215;color:#eee;font:16px system-ui;margin:24px auto;padding:0 12px;max-width:960px}
+section{margin:32px 0 60px}
+header,nav{display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap}
+header{margin:12px 0}
+b{color:#ffbf62}
+div{aspect-ratio:4/3;overflow:hidden;position:relative;touch-action:pan-y;cursor:ew-resize;--x:50%}
+img{width:100%;display:block;pointer-events:none}
+img+img{position:absolute;inset:0;clip-path:inset(0 0 0 var(--x))}
+div:after{content:'';position:absolute;left:var(--x);top:0;bottom:0;width:2px;background:white}
+input{width:100%;margin:14px 0;accent-color:#ffc06b}
+p{color:#bbb;line-height:1.5}
+button,select{font:inherit;font-size:14px;background:#272c33;color:white;border:1px solid #52575e;border-radius:6px;padding:8px;cursor:pointer}
+button:hover{border-color:orange}
+nav{justify-content:center}
+nav a{color:#ffc06b;text-decoration:none;padding:6px}
+html{color-scheme:dark}
+</style>
+<h1>Наруто · 44 серия</h1>
+<p>Выберите версии слева и справа и двигайте разделитель. Кнопки под кадром показывают выбранную версию целиком.</p>
+<p>Оригинал 640×480 масштабируется браузером. Lanczos — кадр из перекодированной серии. Real-ESRGAN AnimeVideo v3 — обработка оригинала в 4× с уменьшением до 960×720.</p>
+<nav>
+<a href="#s1">01</a>
+<a href="#s2">02</a>
+<a href="#s3">03</a>
+<a href="#s4">04</a>
+<a href="#s5">05</a>
+<a href="#s6">06</a>
+<a href="#s7">07</a>
+<a href="#s8">08</a>
+<a href="#s9">09</a>
+<a href="#s10">10</a>
+</nav>
+<template>
+<section>
+<header>
+<select aria-label="Слева">
+<option value="0">480p</option>
+<option value="1">Lanczos</option>
+<option value="2">Real-ESRGAN</option>
+</select>
+<b>
+</b>
+<select aria-label="Справа">
+<option value="0">480p</option>
+<option value="1">Lanczos</option>
+<option value="2">Real-ESRGAN</option>
+</select>
+</header>
+<div>
+
+
+
+</div>
+<input aria-label="Разделитель" type=range>
+<nav>
+<button>480p</button>
+<button>Lanczos</button>
+<button>Real-ESRGAN</button>
+<button>Разделить</button>
+</nav>
+</section>
+</template>
+<main></main>
+<script>
+const times = ['02:56', '06:08', '07:12', '08:16', '09:53',
+               '12:33', '14:09', '16:49', '18:57', '20:01'];
+
+function addScene(time, index) {
+  const scene = document.querySelector('template').content
+      .firstElementChild.cloneNode(true);
+  const number = String(index + 1).padStart(2, '0');
+  scene.id = 's' + (index + 1);
+  scene.querySelector('b').textContent = number + ' · ' + time;
+  const [left, right] = scene.querySelectorAll('select');
+  const viewport = scene.querySelector('div');
+  const slider = scene.querySelector('input');
+  const images = ['480', '720', 'ai'].map((key, i) => {
+    const image = new Image();
+    image.loading = 'lazy';
+    image.src = 'frames/' + key + '-' + number + '.png';
+    image.alt = time + ' · ' + left.options[i].text;
+    return image;
+  });
+  left.value = '1';
+  right.value = '2';
+
+  function split() {
+    const pair = left.value + right.value;
+    if (viewport.dataset.pair !== pair) {
+      viewport.replaceChildren(images[left.value], images[right.value].cloneNode());
+      viewport.dataset.pair = pair;
+    }
+    viewport.style.setProperty('--x', slider.value + '%');
+  }
+
+  function move(event) {
+    const box = viewport.getBoundingClientRect();
+    slider.value = 100 * (event.clientX - box.left) / box.width;
+    split();
+  }
+
+  left.onchange = right.onchange = slider.oninput = split;
+  scene.querySelectorAll('button').forEach((button, i) => {
+    button.onclick = () => {
+      if (i === images.length) return split();
+      viewport.dataset.pair = '';
+      viewport.replaceChildren(images[i]);
+      viewport.style.setProperty('--x', '-3px');
+    };
+  });
+  viewport.onpointerdown = event => {
+    viewport.setPointerCapture(event.pointerId);
+    move(event);
+  };
+  viewport.onpointermove = event => {
+    if (viewport.hasPointerCapture(event.pointerId)) move(event);
+  };
+  document.querySelector('main').append(scene);
+  split();
+}
+times.forEach(addScene);
+</script>
+</html>
