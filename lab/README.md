@@ -88,3 +88,37 @@ for series in "$out" "$out/repeat"; do
 done
 .venv/bin/python lab/check.py . --results "$out" --method h3
 ```
+
+## 03 · Свёртки по полосам
+
+[Идеи](research-03.md) · [Профиль](results/03/profile.json) · [Пробы](results/03/probe.json) · [Журнал](events/03/)
+
+A = H2, B = H4. Порядок до замеров — AB, BA, BA, AB.
+4 победы из 4. RGB как у H2 и PNG. Проба затрагивает оба стыка.
+Время начала и конца каждого прогона — наносекунды Unix. Задержка кадра — монотонный таймер.
+
+Проверить сохранённые результаты без GPU. Ожидается отказ по скорости, H4 проиграл 4 пары.
+
+```sh
+python3 lab/journal.py 03 show
+.venv/bin/python lab/check.py . --results lab/results/03 --method h4
+```
+
+Повторить на GPU. Профиль с ожиданием после каждого слоя. Время кадра мерить отдельно.
+
+```sh
+set -e
+out=$(mktemp -d)
+.venv/bin/python lab/probe_conv.py weights "$out/probe-rgb.json"
+.venv/bin/python lab/profile_layers.py . weights "$out/profile.json"
+for method in gpu h4; do
+  .venv/bin/python lab/trial.py . weights "$method" "$out/$method.json"
+done
+for series in "$out" "$out/repeat"; do
+  .venv/bin/python lab/verify.py . weights h4 --output "$series/verify-h4.json"
+done
+for method in gpu h4; do
+  .venv/bin/python lab/trial.py . weights "$method" "$out/repeat/$method.json"
+done
+.venv/bin/python lab/check.py . --results "$out" --method h4
+```
