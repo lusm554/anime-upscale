@@ -30,6 +30,31 @@ flowchart TD
 Researcher начинает каждый раунд с чистым контекстом. Общение прямое. Один GPU. Один замер за раз.
 Каждый агент завершает свой этап коммитом. [Правила](AGENTS.md).
 
+## 11 · Один MPSGraph
+
+[Отбор](research-11.md) · [Журнал](events/11/) · [RGB №4](results/11/probe-rgb.json)
+
+Apple Silicon. Нужны clang++, SDK macOS, PyTorch 2.16.0 и веса из пилота. Мост использует внутренний API PyTorch. Сборка во временной папке до прогрева.
+
+Из корня. Синтетика и проба. Ожидается расхождение H12. Скорость не измеряли.
+
+```sh
+ANIME_WEIGHTS=weights/anime.pth .venv/bin/python -m unittest lab.test_h12
+.venv/bin/python - <<'PROBE'
+from pathlib import Path
+import numpy as np
+from PIL import Image
+from lab import candidate
+
+frame = np.array(Image.open('frames/480-04.png').convert('RGB'))
+reference = np.array(Image.open('frames/ai-04.png').convert('RGB'), dtype=np.int16)
+for method in ('h8', 'h12'):
+    result = candidate.build(Path('weights'), method)(frame)
+    diff = np.abs(result - reference)
+    print(method, np.count_nonzero(diff), np.count_nonzero(diff.any(axis=2)), diff.max())
+PROBE
+```
+
 ## 09 и 10 · База H8
 
 - [09 · Группы PReLU по 256](research-09.md) · [Журнал](events/09/) · [Замеры](results/09/). Исключена [первая попытка](results/09/invalid/) с разными вызовами Python.
@@ -60,6 +85,31 @@ Researcher начинает каждый раунд с чистым контек
 
 ```sh
 .venv/bin/python lab/check.py . --results lab/results/07 --method h8
+```
+
+## 11 · Один MPSGraph
+
+[Отбор](research-11.md) · [Журнал](events/11/) · [RGB №4](results/11/probe-rgb.json)
+
+Apple Silicon. Нужны clang++, SDK macOS, PyTorch 2.16.0 и веса из пилота. Мост использует внутренний API PyTorch. Сборка во временной папке до прогрева.
+
+Из корня. Синтетика и проба. Ожидается расхождение H12. Скорость не измеряли.
+
+```sh
+ANIME_WEIGHTS=weights/anime.pth .venv/bin/python -m unittest lab.test_h12
+.venv/bin/python - <<'PROBE'
+from pathlib import Path
+import numpy as np
+from PIL import Image
+from lab import candidate
+
+frame = np.array(Image.open('frames/480-04.png').convert('RGB'))
+reference = np.array(Image.open('frames/ai-04.png').convert('RGB'), dtype=np.int16)
+for method in ('h8', 'h12'):
+    result = candidate.build(Path('weights'), method)(frame)
+    diff = np.abs(result - reference)
+    print(method, np.count_nonzero(diff), np.count_nonzero(diff.any(axis=2)), diff.max())
+PROBE
 ```
 
 ## 09 и 10 · База H8
