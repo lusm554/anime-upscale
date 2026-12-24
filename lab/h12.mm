@@ -6,6 +6,7 @@
 
 #include <cstring>
 #include <initializer_list>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,8 +22,13 @@ constexpr int kInputPixels = kInputWidth * kInputHeight;
 constexpr int kInputBytes = kInputPixels * 3;
 constexpr int kOutputBytes = kOutputWidth * kOutputHeight * 3;
 constexpr int kFusedGroupThreads = 320;
+constexpr int kTensorGroupThreads = 128;
+constexpr int kFeatureChannels = 64;
+constexpr int kTensorTile = 32;
 
 namespace py = pybind11;
+
+enum class GraphSegment { kFull, kFirst, kLast };
 
 int64_t ElementCount(MPSShape* shape) {
   int64_t elements = 1;
@@ -57,20 +63,26 @@ MPSGraphConvolution2DOpDescriptor* ConvolutionDescriptor(int padding) {
 class Graph {
  public:
   Graph(std::vector<at::Tensor> weights, std::vector<at::Tensor> biases,
-        std::vector<at::Tensor> slopes, bool constant_parameters, bool window_input = false) {
+        std::vector<at::Tensor> slopes, bool constant_parameters, bool window_input = false,
+        GraphSegment segment = GraphSegment::kFull) {
     TORCH_CHECK(weights.size() == kConvolutions && biases.size() == kConvolutions &&
                     slopes.size() == kConvolutions - 1,
                 "H12 requires 18 convolutions and 17 PReLUs");
     @autoreleasepool {
       graph_ = [[[MPSGraph alloc] init] autorelease];
       int input_channels = window_input ? 32 : 3;
-      input_ = [graph_ placeholderWithShape:@[@1, @480, @640, @(input_channels)]
+      MPSShape* input_shape = segment == GraphSegment::kLast
+          ? @[@1, @(kInputHeight + 2), @(kInputWidth + 2), @(kFeatureChannels)]
+          : @[@1, @(kInputHeight), @(kInputWidth), @(input_channels)];
+      input_ = [graph_ placeholderWithShape:input_shape
                                   dataType:MPSDataTypeFloat16 name:nil];
       MPSGraphTensor* current = input_;
       NSMutableDictionary* parameters = [NSMutableDictionary dictionary];
-      auto descriptor = ConvolutionDescriptor(1);
+      auto descriptor = ConvolutionDescriptor(segment == GraphSegment::kLast ? 0 : 1);
       auto first_descriptor = window_input ? ConvolutionDescriptor(0) : descriptor;
-      for (int layer = 0; layer < kConvolutions; ++layer) {
+      int start = segment == GraphSegment::kLast ? kConvolutions - 1 : 0;
+      int end = segment == GraphSegment::kFirst ? 1 : kConvolutions;
+      for (int layer = start; layer < end; ++layer) {
         int in_channels = layer == 0 ? input_channels : 64;
         int out_channels = layer == kConvolutions - 1 ? 48 : 64;
         int kernel_size = layer == 0 && window_input ? 1 : 3;
@@ -87,6 +99,11 @@ class Graph {
           auto slope = AddParameter(slopes[layer], channel_shape, parameters, constant_parameters);
           current = [graph_ leakyReLUWithTensor:current alphaTensor:slope name:nil];
         }
+      }
+      if (segment == GraphSegment::kFirst) {
+        current = [graph_ padTensor:current withPaddingMode:MPSGraphPaddingModeConstant
+                         leftPadding:@[@0, @1, @1, @0] rightPadding:@[@0, @1, @1, @0]
+                        constantValue:0 name:nil];
       }
       parameters_ = [parameters copy];
       [graph_ retain];
@@ -201,6 +218,72 @@ void Dispatch(id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> 
       threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
 }
 
+class TensorBody {
+ public:
+  TensorBody(id<MTLDevice> device, id<MTLCommandQueue> queue, id<MTLLibrary> library,
+             NSUInteger feature_bytes, const std::vector<at::Tensor>& weights,
+             const std::vector<at::Tensor>& biases, const std::vector<at::Tensor>& slopes) {
+    auto pipeline = CompileKernel(device, library, @"tensor_convolution");
+    TORCH_CHECK(pipeline.threadExecutionWidth == 32 &&
+                    pipeline.maxTotalThreadsPerThreadgroup >= kTensorGroupThreads,
+                "H17 requires four 32-lane SIMD groups per threadgroup");
+    auto scratch = Allocate(device, feature_bytes, MTLResourceStorageModePrivate);
+    auto buffers = [NSMutableArray arrayWithCapacity:2 * (kConvolutions - 2)];
+    for (int layer = 1; layer < kConvolutions - 1; ++layer) {
+      auto packed = weights[layer].permute({2, 3, 1, 0}).contiguous();
+      auto weight = Allocate(device, packed.nbytes(), MTLResourceStorageModeShared);
+      std::memcpy(weight.contents, packed.const_data_ptr<at::Half>(), packed.nbytes());
+      constexpr NSUInteger row_bytes = kFeatureChannels * sizeof(at::Half);
+      auto affine = Allocate(device, 2 * kTensorTile * row_bytes, MTLResourceStorageModeShared);
+      auto* rows = static_cast<char*>(affine.contents);
+      for (int row = 0; row < kTensorTile; ++row) {
+        std::memcpy(rows + row * row_bytes, biases[layer].const_data_ptr<at::Half>(), row_bytes);
+        std::memcpy(rows + (kTensorTile + row) * row_bytes,
+                    slopes[layer].const_data_ptr<at::Half>(), row_bytes);
+      }
+      [buffers addObject:weight];
+      [buffers addObject:affine];
+    }
+    // The kernels write only interior pixels. This border stays zero across frames.
+    auto command = [queue commandBuffer];
+    auto blit = [command blitCommandEncoder];
+    [blit fillBuffer:scratch range:NSMakeRange(0, feature_bytes) value:0];
+    [blit endEncoding];
+    [command commit];
+    [command waitUntilCompleted];
+    TORCH_CHECK(command.status == MTLCommandBufferStatusCompleted,
+                "H17 scratch initialization failed: ", command.error.localizedDescription.UTF8String);
+    pipeline_ = [pipeline retain];
+    scratch_ = [scratch retain];
+    parameters_ = [buffers copy];
+  }
+
+  ~TensorBody() {
+    [parameters_ release];
+    [scratch_ release];
+    [pipeline_ release];
+  }
+
+  void Encode(id<MTLComputeCommandEncoder> encoder, id<MTLBuffer> padded) const {
+    static_assert((kConvolutions - 2) % 2 == 0, "Final features must be in the graph buffer");
+    auto source = padded;
+    auto destination = scratch_;
+    for (NSUInteger layer = 0; layer < kConvolutions - 2; ++layer) {
+      Bind(encoder, pipeline_,
+           {source, parameters_[2 * layer], parameters_[2 * layer + 1], destination});
+      [encoder dispatchThreadgroups:MTLSizeMake(kInputWidth / 64, kInputHeight, 1)
+              threadsPerThreadgroup:MTLSizeMake(kTensorGroupThreads, 1, 1)];
+      [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
+      std::swap(source, destination);
+    }
+  }
+
+ private:
+  id<MTLComputePipelineState> pipeline_;
+  id<MTLBuffer> scratch_;
+  NSArray<id<MTLBuffer>>* parameters_;
+};
+
 class Frame {
  public:
   Frame(std::vector<at::Tensor> weights, std::vector<at::Tensor> biases,
@@ -208,8 +291,9 @@ class Frame {
         const py::array_t<uint16_t, py::array::c_style>& levels,
         const py::array_t<int32_t, py::array::c_style>& horizontal,
         const py::array_t<int32_t, py::array::c_style>& vertical, bool fused_horizontal,
-        bool window_input)
-      : graph_(std::move(weights), std::move(biases), std::move(slopes), true, window_input),
+        bool window_input, bool tensor_body)
+      : graph_(weights, biases, slopes, true, window_input,
+               tensor_body ? GraphSegment::kFirst : GraphSegment::kFull),
         fused_horizontal_(fused_horizontal),
         normalize_threads_(window_input ? kInputPixels : kInputBytes) {
     @autoreleasepool {
@@ -217,8 +301,13 @@ class Frame {
       auto queue = [[device newCommandQueue] autorelease];
       TORCH_CHECK(queue, "H14 could not create its Metal command queue");
       NSError* error = nil;
+      MTLCompileOptions* options = nil;
+      if (tensor_body) {
+        options = [[[MTLCompileOptions alloc] init] autorelease];
+        options.languageVersion = MTLLanguageVersion4_0;
+      }
       auto library = [[device newLibraryWithSource:[NSString stringWithUTF8String:shader.c_str()]
-                                          options:nil error:&error] autorelease];
+                                          options:options error:&error] autorelease];
       TORCH_CHECK(library, "H14 Metal source: ", error.localizedDescription.UTF8String);
       auto pipelines = [NSMutableArray arrayWithArray:@[
           CompileKernel(device, library, @"normalize"),
@@ -252,7 +341,28 @@ class Frame {
       auto* feed = [[[MPSGraphTensorData alloc] initWithMTLBuffer:normalized
                                                          shape:graph_.InputShape()
                                                       dataType:MPSDataTypeFloat16] autorelease];
-      auto* result = [[[MPSGraphTensorData alloc] initWithMTLBuffer:residual
+      id<MTLBuffer> first_output = residual;
+      if (tensor_body) {
+        Graph last_graph(weights, biases, slopes, true, false, GraphSegment::kLast);
+        const auto feature_bytes = ElementCount(graph_.OutputShape()) * sizeof(at::Half);
+        auto padded = Allocate(device, feature_bytes, MTLResourceStorageModePrivate);
+        tensor_body_ = std::make_unique<TensorBody>(
+            device, queue, library, feature_bytes, weights, biases, slopes);
+        auto last_executable = last_graph.Compile(device);
+        TORCH_CHECK(last_executable, "H17 final graph compilation failed");
+        auto last_input = [[[MPSGraphTensorData alloc] initWithMTLBuffer:padded
+                                                                  shape:last_graph.InputShape()
+                                                               dataType:MPSDataTypeFloat16] autorelease];
+        auto last_output = [[[MPSGraphTensorData alloc] initWithMTLBuffer:residual
+                                                                   shape:last_graph.OutputShape()
+                                                                dataType:MPSDataTypeFloat16] autorelease];
+        first_output = padded;
+        padded_ = [padded retain];
+        last_executable_ = [last_executable retain];
+        last_inputs_ = [@[last_input] retain];
+        last_results_ = [@[last_output] retain];
+      }
+      auto* result = [[[MPSGraphTensorData alloc] initWithMTLBuffer:first_output
                                                            shape:graph_.OutputShape()
                                                         dataType:MPSDataTypeFloat16] autorelease];
 
@@ -267,6 +377,10 @@ class Frame {
   }
 
   ~Frame() {
+    [last_results_ release];
+    [last_inputs_ release];
+    [last_executable_ release];
+    [padded_ release];
     [results_ release];
     [feeds_ release];
     [buffers_ release];
@@ -303,6 +417,15 @@ class Frame {
 
       // The graph can rotate the underlying Metal command buffer while encoding.
       encoder = [command computeCommandEncoder];
+      id<MTLCommandBuffer> middle = nil;
+      if (tensor_body_) {
+        middle = [[command.rootCommandBuffer retain] autorelease];
+        tensor_body_->Encode(encoder, padded_);
+        [encoder endEncoding];
+        [last_executable_ encodeToCommandBuffer:command inputsArray:last_inputs_
+                                    resultsArray:last_results_ executionDescriptor:nil];
+        encoder = [command computeCommandEncoder];
+      }
       if (fused_horizontal_) {
         Bind(encoder, pipelines_[2], {residual, normalized, tables_[1], partial});
         [encoder dispatchThreadgroups:MTLSizeMake(kInputHeight, 3, 1)
@@ -323,6 +446,8 @@ class Frame {
                   "H14 input command failed: ", first.error.localizedDescription.UTF8String);
       TORCH_CHECK(last.status == MTLCommandBufferStatusCompleted,
                   "H14 output command failed: ", last.error.localizedDescription.UTF8String);
+      TORCH_CHECK(!middle || middle.status == MTLCommandBufferStatusCompleted,
+                  "H17 convolution command failed: ", middle.error.localizedDescription.UTF8String);
       std::memcpy(output.mutable_data(), result.contents, kOutputBytes);
     }
     return output;
@@ -330,6 +455,11 @@ class Frame {
 
  private:
   Graph graph_;
+  std::unique_ptr<TensorBody> tensor_body_;
+  id<MTLBuffer> padded_ = nil;
+  MPSGraphExecutable* last_executable_ = nil;
+  NSArray<MPSGraphTensorData*>* last_inputs_ = nil;
+  NSArray<MPSGraphTensorData*>* last_results_ = nil;
   const bool fused_horizontal_;
   const int normalize_threads_;
   id<MTLCommandQueue> queue_;
@@ -353,6 +483,6 @@ PYBIND11_MODULE(_anime_h12, module) {
                           std::vector<at::Tensor>, const std::string&,
                           const py::array_t<uint16_t, py::array::c_style>&,
                           const py::array_t<int32_t, py::array::c_style>&,
-                          const py::array_t<int32_t, py::array::c_style>&, bool, bool>())
+                          const py::array_t<int32_t, py::array::c_style>&, bool, bool, bool>())
       .def("run", &Frame::Run);
 }
