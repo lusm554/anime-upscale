@@ -83,6 +83,23 @@ def _activated_body(body, shader):
     return run
 
 
+def _striped_body(body):
+    """Keep 18 context rows for 18 padded 3x3 convolutions at internal seams."""
+    def run(x):
+        pieces = []
+        for start in range(0, 480, 160):
+            top = max(0, start - 18)
+            bottom = min(480, start + 160 + 18)
+            stripe = x[:, :, top:bottom, :]
+            if stripe.storage_offset():
+                stripe = stripe.clone(memory_format=torch.channels_last)
+            offset = start - top
+            pieces.append(body(stripe)[:, :, offset:offset + 160, :])
+        return torch.cat(pieces, dim=2).contiguous(memory_format=torch.channels_last)
+
+    return run
+
+
 def _sinc(x: float) -> float:
     angle = x * math.pi
     return math.sin(angle) / angle if angle else 1.0
@@ -119,16 +136,18 @@ def _check_layout(tensor: torch.Tensor, channels: int) -> None:
 
 def build(weights: Path, method: str):
     """Build a synchronous RGB8 to 960x720 RGB8 predictor for one frame."""
-    if method not in ('metal', 'gpu', 'h3'):
+    if method not in ('metal', 'gpu', 'h3', 'h4'):
         raise ValueError(f'Unsupported method {method!r}')
     torch.set_num_threads(2)
     model = load_model(weights / 'anime.pth').to('mps', dtype=torch.float16)
     body = model[:-1]
-    use_gpu = method in ('gpu', 'h3')
+    use_gpu = method in ('gpu', 'h3', 'h4')
     source_code = _FINISH + (_RESIZE if use_gpu else '')
     shader = torch.mps.compile_shader(source_code + (_PRELU if method == 'h3' else ''))
     if method == 'h3':
         body = _activated_body(body, shader)
+    if method == 'h4':
+        body = _striped_body(body)
     if use_gpu:
         horizontal = torch.from_numpy(_table(2560, 960)).to('mps')
         vertical = torch.from_numpy(_table(1920, 720)).to('mps')
