@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest import mock
@@ -37,6 +38,17 @@ class DecisionTest(unittest.TestCase):
 
     def test_reject_slow_repeat_even_if_summary_claims_win(self):
         self.report['runs'][0].update(ms=[21] * 50, mean_ms=17)
+        with self.assertRaises(SystemExit):
+            self.decide()
+
+    def test_reject_slow_extra_series(self):
+        self.decide()
+        extra = self.directory / 'repeat'
+        extra.mkdir()
+        for path in self.directory.glob('*.json'):
+            shutil.copyfile(path, extra / path.name)
+        self.report['runs'][0]['ms'] = [21] * 50
+        (extra / 'verify-h3.json').write_text(json.dumps(self.report))
         with self.assertRaises(SystemExit):
             self.decide()
 

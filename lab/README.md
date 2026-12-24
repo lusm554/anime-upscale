@@ -62,3 +62,29 @@ done
 .venv/bin/python lab/verify.py . weights gpu --output "$out/verify-gpu.json"
 .venv/bin/python lab/check.py . --results "$out"
 ```
+
+## 02 · PReLU в Metal
+
+[Гипотеза](research-02.md) · [Замеры](results/02/) · [Журнал](events/02/)
+
+Сверить обе серии. GPU не нужен. Ожидается отказ по скорости во второй серии.
+
+```sh
+.venv/bin/python lab/check.py . --results lab/results/02 --method h3
+python3 lab/journal.py 02 show
+```
+
+Повторить на GPU. Профиль с барьерами отдельно. Решение по полным вызовам без внутренних барьеров.
+
+```sh
+set -e
+out=$(mktemp -d)
+.venv/bin/python lab/profile_h2.py . weights "$out/profile.json"
+for series in "$out" "$out/repeat"; do
+  for method in gpu h3; do
+    .venv/bin/python lab/trial.py . weights "$method" "$series/$method.json"
+  done
+  .venv/bin/python lab/verify.py . weights h3 --output "$series/verify-h3.json"
+done
+.venv/bin/python lab/check.py . --results "$out" --method h3
+```
