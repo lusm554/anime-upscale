@@ -2,12 +2,12 @@
 
 using namespace mpp::tensor_ops;
 
-kernel void tensor_convolution(device half* source,
-                               device half* weights,
-                               device half* affine,
-                               device half* destination,
-                               uint2 group [[threadgroup_position_in_grid]],
-                               uint simdgroup [[simdgroup_index_in_threadgroup]]) {
+inline void tensor_convolution_contiguous(device half* source,
+                                          device half* weights,
+                                          device half* affine,
+                                          device half* destination,
+                                          uint2 group,
+                                          uint simdgroup) {
     constexpr int channels = 64;
     constexpr int padded_width = 642;
     constexpr int tile = 32;
@@ -50,3 +50,14 @@ kernel void tensor_convolution(device half* source,
     const int center = top_left + (padded_width + 1) * channels + output_channel;
     bias.store(tensor(destination + center, TileExtent{}, strides));
 }
+
+#ifndef PHASE_X
+kernel void tensor_convolution(device half* source,
+                               device half* weights,
+                               device half* affine,
+                               device half* destination,
+                               uint2 group [[threadgroup_position_in_grid]],
+                               uint simdgroup [[simdgroup_index_in_threadgroup]]) {
+    tensor_convolution_contiguous(source, weights, affine, destination, group, simdgroup);
+}
+#endif

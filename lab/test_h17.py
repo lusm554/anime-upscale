@@ -8,7 +8,7 @@ import unittest
 class TensorFrameTest(unittest.TestCase):
 
     def test_sparse_convolutions_match_h14_across_frames(self):
-        """Compare exact FP16 taps, signed activation, and buffer reuse."""
+        """Compare exact FP16 taps, signed activation, seam, and buffer reuse."""
         import numpy as np
         import torch
         from torch import nn
@@ -49,10 +49,21 @@ class TensorFrameTest(unittest.TestCase):
         vertical = candidate._table(1920, 720)
         shader = candidate._FINISH + candidate._RESIZE
         baseline = h12.build_frame(body, shader, horizontal, vertical)
-        actual = h12.build_frame(body, shader, horizontal, vertical, tensor_body=True)
         rgb = np.random.default_rng(17).integers(0, 2, (480, 640, 3), dtype=np.uint8)
         rgb *= 255
         expected = baseline(rgb)
-        np.testing.assert_array_equal(actual(rgb), expected)
-        np.testing.assert_array_equal(actual(255 - rgb), baseline(255 - rgb))
-        np.testing.assert_array_equal(actual(rgb), expected)
+        for method in ('h17', 'h18'):
+            with self.subTest(method=method):
+                actual = h12.build_frame(body, shader, horizontal, vertical, tensor_body=method)
+                probe = rgb.copy()
+                np.testing.assert_array_equal(actual(probe), expected)
+                if method == 'h18':
+                    # Change only the two columns on either side of the phase/contiguous seam.
+                    probe[:, 575:577] ^= 255
+                else:
+                    probe ^= 255
+                changed = baseline(probe)
+                self.assertFalse(np.array_equal(changed, expected))
+                np.testing.assert_array_equal(actual(probe), changed)
+                probe[:] = rgb
+                np.testing.assert_array_equal(actual(probe), expected)

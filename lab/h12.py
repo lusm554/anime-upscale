@@ -99,7 +99,7 @@ def build_body(body: torch.nn.Sequential, *, constant_parameters: bool = False):
 def build_frame(body: torch.nn.Sequential, shader: str,
                 horizontal: np.ndarray, vertical: np.ndarray, *,
                 fused_horizontal: bool = False, window_input: bool = False,
-                tensor_body: bool = False):
+                tensor_body: str | None = None):
     """Build the synchronous Metal frame executor."""
     if fused_horizontal and window_input:
         raise ValueError('Fused horizontal kernel requires a packed RGB skip')
@@ -121,6 +121,9 @@ def build_frame(body: torch.nn.Sequential, shader: str,
         shader += _NORMALIZE
     if tensor_body:
         shader += Path(__file__).with_name('h17.metal').read_text(encoding='utf-8')
+        if tensor_body == 'h18':
+            shader = '#define PHASE_X\n' + shader
+            shader += Path(__file__).with_name('h18.metal').read_text(encoding='utf-8')
     return bridge.Frame(weights, biases, slopes, shader,
                         levels.view(np.uint16), horizontal, vertical,
-                        fused_horizontal, window_input, tensor_body).run
+                        fused_horizontal, window_input, bool(tensor_body)).run
