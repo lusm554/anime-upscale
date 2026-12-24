@@ -14,7 +14,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('repo', type=Path)
     parser.add_argument('--results', type=Path, default=Path('results'))
-    parser.add_argument('--method', choices=['gpu', 'h3', 'h4'], default='gpu')
+    parser.add_argument('--method', choices=['gpu', 'h3', 'h4', 'h5'], default='gpu')
     args = parser.parse_args()
     saved = []
     for i in range(1, 11):
@@ -34,45 +34,49 @@ def main():
               f'p95 {np.percentile(samples, 95):.3f} ms  RGB 10/10')
         return samples.mean()
 
-    def compare(directory):
-        def read(name):
-            return json.loads((directory / f'{name}.json').read_text())
-
-        print(directory)
+    def pair(directory, reverse):
         method = args.method
         baseline = 'esr' if method == 'gpu' else 'gpu'
-        base_run = read(baseline)
-        base = check(base_run, baseline)
-        if method == 'gpu':
-            check(read('metal'), 'metal')
-        first_run = read(method)
-        first = check(first_run, method)
-        report = read(f'verify-{method}')
-        candidate, reference = report['runs']
-        repeat = check(candidate, method)
+        if reverse:
+            report = json.loads((directory / f'verify-{method}.json').read_text())
+            candidate, reference = report['runs']
+            if (len(report['frames']) != 10 or report['different_bytes']
+                    or any(frame['different_bytes'] for frame in report['frames'])
+                    or report['probe']['different_bytes']
+                    or candidate['probe_sha256'] != reference['probe_sha256']
+                    or candidate['probe_sha256'] == saved[0]):
+                raise ValueError('Verifier found differences')
+            ordered = [candidate, reference]
+        else:
+            reference = json.loads((directory / f'{baseline}.json').read_text())
+            candidate = json.loads((directory / f'{method}.json').read_text())
+            ordered = [reference, candidate]
         control = check(reference, baseline)
-        if (len(report['frames']) != 10 or report['different_bytes']
-                or any(frame['different_bytes'] for frame in report['frames'])
-                or report['probe']['different_bytes']
-                or candidate['probe_sha256'] != reference['probe_sha256']
-                or candidate['probe_sha256'] == saved[0]):
-            raise ValueError('Verifier found differences')
-        return [base_run, first_run, candidate, reference], [first < base, repeat < control]
+        return ordered, check(candidate, method) < control
 
-    runs, wins = compare(args.results)
-    extra = args.results / 'repeat'
-    if args.method == 'h4' or (args.method == 'h3' and extra.is_dir()):
-        second, second_wins = compare(extra)
-        if args.method == 'h4':
-            # Predeclared order AB BA BA AB. One process and GPU slot per run.
-            ordered = runs + second[2:] + second[:2]
-            end = 0
-            for run in ordered:
+    root = args.results
+    extra = root / 'repeat'
+    schedule = [(root, False), (root, True)]
+    if args.method == 'gpu':
+        check(json.loads((root / 'metal.json').read_text()), 'metal')
+    elif args.method != 'h3' or extra.is_dir():
+        schedule.extend([(extra, True), (extra, False)])
+
+    runs = []
+    wins = []
+    end = 0
+    for directory, reverse in schedule:
+        batch, won = pair(directory, reverse)
+        if args.method in ('h4', 'h5'):
+            for run in batch:
                 if not end < run['started_ns'] < run['ended_ns']:
                     raise ValueError('Overlapping or misordered measurements')
                 end = run['ended_ns']
-        wins.extend(second_wins)
-        runs.extend(second)
+        runs.extend(batch)
+        wins.append(won)
+        if args.method == 'h5' and not won:
+            raise SystemExit(f'STOP h5 pair {len(wins)}: no latency gain')
+
     print(f'{args.method} wins {sum(wins)}/{len(wins)}')
     for method in dict.fromkeys(run['method'] for run in runs):
         samples = np.concatenate([r['ms'] for r in runs if r['method'] == method])

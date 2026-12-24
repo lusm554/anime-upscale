@@ -86,3 +86,20 @@ class DecisionTest(unittest.TestCase):
         self.report['runs'][0]['ms'].pop()
         with self.assertRaisesRegex(ValueError, 'Invalid samples'):
             self.decide()
+
+    def test_h5_stops_on_loss_but_never_accepts_one_win(self):
+        """A losing first pair needs no verifier. A win needs all four."""
+        base = dict(self.report['runs'][1], started_ns=1, ended_ns=2)
+        (self.directory / 'gpu.json').write_text(json.dumps(base))
+        trial = dict(base, method='h5', started_ns=3, ended_ns=4)
+        path = self.directory / 'h5.json'
+        argv = ['check.py', str(LAB.parent), '--results', str(self.directory),
+                '--method', 'h5']
+        with mock.patch('sys.argv', argv), mock.patch('builtins.print'):
+            path.write_text(json.dumps(trial))
+            with self.assertRaisesRegex(SystemExit, 'STOP h5 pair 1'):
+                check.main()
+            trial['ms'] = [18] * 50
+            path.write_text(json.dumps(trial))
+            with self.assertRaises(FileNotFoundError):
+                check.main()
