@@ -14,8 +14,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('repo', type=Path)
     parser.add_argument('--results', type=Path, default=Path('results'))
-    parser.add_argument('--method', choices=['gpu', 'h3', 'h4', 'h5'], default='gpu')
+    parser.add_argument('--method', choices=['gpu', 'h3', 'h4', 'h5', 'h6'], default='gpu')
+    parser.add_argument(
+        '--through', type=int, choices=range(1, 5), default=4,
+        help='Check a prefix of the four pairs. Partial wins never yield PASS.')
     args = parser.parse_args()
+    if args.through != 4 and args.method not in ('h5', 'h6'):
+        parser.error('--through requires early stopping')
     saved = []
     for i in range(1, 11):
         with Image.open(args.repo / 'frames' / f'ai-{i:02}.png') as image:
@@ -65,17 +70,17 @@ def main():
     runs = []
     wins = []
     end = 0
-    for directory, reverse in schedule:
+    for directory, reverse in schedule[:args.through]:
         batch, won = pair(directory, reverse)
-        if args.method in ('h4', 'h5'):
+        if args.method in ('h4', 'h5', 'h6'):
             for run in batch:
                 if not end < run['started_ns'] < run['ended_ns']:
                     raise ValueError('Overlapping or misordered measurements')
                 end = run['ended_ns']
         runs.extend(batch)
         wins.append(won)
-        if args.method == 'h5' and not won:
-            raise SystemExit(f'STOP h5 pair {len(wins)}: no latency gain')
+        if args.method in ('h5', 'h6') and not won:
+            raise SystemExit(f'STOP {args.method} pair {len(wins)}: no latency gain')
 
     print(f'{args.method} wins {sum(wins)}/{len(wins)}')
     for method in dict.fromkeys(run['method'] for run in runs):
@@ -84,7 +89,10 @@ def main():
               f'p95={np.percentile(samples, 95):.3f} ms')
     if not all(wins):
         raise SystemExit('Inconsistent latency gain')
-    print(f'PASS {args.method}')
+    if len(wins) < len(schedule):
+        print(f'CONTINUE {args.method} pair {len(wins) + 1}')
+    else:
+        print(f'PASS {args.method}')
 
 
 if __name__ == '__main__':

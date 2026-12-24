@@ -103,3 +103,24 @@ class DecisionTest(unittest.TestCase):
             path.write_text(json.dumps(trial))
             with self.assertRaises(FileNotFoundError):
                 check.main()
+
+    def test_h6_screen_stops_on_tie_and_only_advances_a_win(self):
+        """One win allows a verifier run without accepting the candidate."""
+        base = dict(self.report['runs'][1], started_ns=1, ended_ns=2)
+        (self.directory / 'gpu.json').write_text(json.dumps(base))
+        trial = dict(base, method='h6', started_ns=3, ended_ns=4)
+        path = self.directory / 'h6.json'
+        argv = ['check.py', str(LAB.parent), '--results', str(self.directory),
+                '--method', 'h6', '--through', '1']
+        with mock.patch('sys.argv', argv), mock.patch('builtins.print') as output:
+            path.write_text(json.dumps(trial))
+            with self.assertRaisesRegex(SystemExit, 'STOP h6 pair 1'):
+                check.main()
+            trial['ms'] = [18] * 50
+            path.write_text(json.dumps(trial))
+            check.main()
+            output.assert_called_with('CONTINUE h6 pair 2')
+            trial['sha256'][3] = 'bad'
+            path.write_text(json.dumps(trial))
+            with self.assertRaisesRegex(ValueError, 'differs from repository'):
+                check.main()
