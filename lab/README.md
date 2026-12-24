@@ -30,6 +30,28 @@ flowchart TD
 Astra 6.3. Общение прямое. Один GPU. Один замер за раз.
 Каждый агент завершает свой этап коммитом. [Правила](AGENTS.md).
 
+## 06 · Неблокирующий ввод на H3
+
+[Пять идей](research-06.md) · [Журнал](events/06/) · [Замеры](results/06/)
+
+Проверить сохранённую пару. Ожидается STOP на первой паре.
+
+```sh
+.venv/bin/python lab/check.py . --results lab/results/06 --method h7 --through 1
+```
+
+Повторить отсев с весами из пилота. Из корня репо.
+
+```sh
+set -e
+out=$(mktemp -d)
+ANIME_WEIGHTS=weights/anime.pth .venv/bin/python -m unittest lab.test_h6.FrameFourTest.test_h7
+for method in gpu h7; do
+  .venv/bin/python lab/trial.py . weights "$method" "$out/$method.json"
+done
+.venv/bin/python lab/check.py . --results "$out" --method h7 --through 1
+```
+
 ## 05 · Восемь каналов PReLU
 
 [Пять идей](research-05.md) · [Журнал](events/05/) · [Замеры](results/05/)
