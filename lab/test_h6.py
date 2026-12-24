@@ -1,4 +1,4 @@
-"""Check H6 against both H2 and the frame 4 RGB reference."""
+"""Check H6 and H7 against both H2 and the frame 4 RGB reference."""
 
 import os
 from pathlib import Path
@@ -8,10 +8,16 @@ import numpy as np
 from PIL import Image
 
 
-class H6Test(unittest.TestCase):
+@unittest.skipUnless(os.getenv('ANIME_WEIGHTS'), 'Requires ANIME_WEIGHTS')
+class FrameFourTest(unittest.TestCase):
 
-    @unittest.skipUnless(os.getenv('ANIME_WEIGHTS'), 'Requires ANIME_WEIGHTS')
-    def test_frame_four_matches_h2_and_png(self):
+    def test_h6(self):
+        self._check_frame('h6')
+
+    def test_h7(self):
+        self._check_frame('h7')
+
+    def _check_frame(self, method):
         import torch
         if not torch.backends.mps.is_available():
             self.skipTest('Requires MPS')
@@ -25,6 +31,6 @@ class H6Test(unittest.TestCase):
             expected = np.array(image.convert('RGB'))
         baseline = candidate.build(weights, 'gpu')(source)
         np.testing.assert_array_equal(baseline, expected, strict=True)
-        result = candidate.build(weights, 'h6')(source)
+        result = candidate.build(weights, method)(source)
         np.testing.assert_array_equal(result, baseline, strict=True)
         np.testing.assert_array_equal(result, expected, strict=True)

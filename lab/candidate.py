@@ -139,14 +139,14 @@ def _check_layout(tensor: torch.Tensor, channels: int) -> None:
 
 def build(weights: Path, method: str):
     """Build a synchronous RGB8 to 960x720 RGB8 predictor for one frame."""
-    if method not in ('metal', 'gpu', 'h3', 'h4', 'h6'):
+    if method not in ('metal', 'gpu', 'h3', 'h4', 'h6', 'h7'):
         raise ValueError(f'Unsupported method {method!r}')
     torch.set_num_threads(2)
     model = load_model(weights / 'anime.pth').to('mps', dtype=torch.float16)
     body = model[:-1]
     use_gpu = method != 'metal'
     source_code = _FINISH + (_RESIZE if use_gpu else '')
-    channels_per_thread = {'h3': 4, 'h6': 8}.get(method)
+    channels_per_thread = {'h3': 4, 'h6': 8, 'h7': 4}.get(method)
     if channels_per_thread:
         source_code += f'#define VECTORS_PER_THREAD {channels_per_thread // 4}u\n'
         source_code += _PRELU
@@ -164,7 +164,12 @@ def build(weights: Path, method: str):
         if rgb.shape != (480, 640, 3) or rgb.dtype != np.uint8:
             raise ValueError('Expected a 640x480 RGB8 frame')
         source = torch.from_numpy(np.ascontiguousarray(rgb))
-        x = source.to('mps', dtype=torch.float16).permute(2, 0, 1)[None] / 255
+        if method == 'h7':
+            # Keep source alive until the blocking output copy completes.
+            x = source.to('mps', dtype=torch.float16, non_blocking=True)
+        else:
+            x = source.to('mps', dtype=torch.float16)
+        x = x.permute(2, 0, 1)[None] / 255
         _check_layout(x, 3)
         residual = body(x)
         _check_layout(residual, 48)
