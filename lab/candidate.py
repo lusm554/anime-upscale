@@ -54,6 +54,35 @@ kernel void vertical(device const uchar *src, device const int *table,
 """
 
 
+_PRELU = """
+kernel void activate(device half4 *x, device const half4 *slope,
+                     uint i [[thread_position_in_grid]]) {
+    half4 z = x[i];
+    x[i] = select(z * slope[i & 15u], z, z > half4(0));
+}
+"""
+
+
+def _activated_body(body, shader):
+    """Replace PReLU on fresh convolution outputs only, preserving the skip."""
+    blocks = [(body[i], body[i + 1].weight) for i in range(0, 34, 2)]
+    for _, weight in blocks:
+        if (weight.shape != (64,) or weight.dtype != torch.float16
+                or not weight.is_contiguous() or weight.storage_offset()):
+            raise RuntimeError('Expected 64 packed FP16 PReLU slopes')
+
+    def run(x):
+        for conv, weight in blocks:
+            x = conv(x)
+            _check_layout(x, 64)
+            if x.storage_offset():
+                raise RuntimeError('Expected zero storage offset for half4')
+            shader.activate(x, weight, threads=x.numel() // 4)
+        return body[-1](x)
+
+    return run
+
+
 def _sinc(x: float) -> float:
     angle = x * math.pi
     return math.sin(angle) / angle if angle else 1.0
@@ -90,13 +119,16 @@ def _check_layout(tensor: torch.Tensor, channels: int) -> None:
 
 def build(weights: Path, method: str):
     """Build a synchronous RGB8 to 960x720 RGB8 predictor for one frame."""
-    if method not in ('metal', 'gpu'):
+    if method not in ('metal', 'gpu', 'h3'):
         raise ValueError(f'Unsupported method {method!r}')
     torch.set_num_threads(2)
     model = load_model(weights / 'anime.pth').to('mps', dtype=torch.float16)
     body = model[:-1]
-    use_gpu = method == 'gpu'
-    shader = torch.mps.compile_shader(_FINISH + (_RESIZE if use_gpu else ''))
+    use_gpu = method in ('gpu', 'h3')
+    source_code = _FINISH + (_RESIZE if use_gpu else '')
+    shader = torch.mps.compile_shader(source_code + (_PRELU if method == 'h3' else ''))
+    if method == 'h3':
+        body = _activated_body(body, shader)
     if use_gpu:
         horizontal = torch.from_numpy(_table(2560, 960)).to('mps')
         vertical = torch.from_numpy(_table(1920, 720)).to('mps')
