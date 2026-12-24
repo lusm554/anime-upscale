@@ -46,33 +46,28 @@ GPU от старта до конца 13,217 мс. Копии CPU на вход�
 .venv/bin/python lab/profile_h14.py . weights lab/results/repeat-profile-h14.json
 ```
 
-## Архитектура · отбор с 04, режимы с 07
+## Архитектура · с 18
 
 ```mermaid
 flowchart TD
-    C["Coordinator · Astra 6.3 high"] -->|цель и база| R["Researcher · Astra 6.3 high"]
-    S["STATE.md + история замеров"] --> R
-    R --> F["Сравнить 5 идей"]
-    F -->|одна идея| E["Engineer · GPT-6.2 Sol medium"]
-    F -->|четыре в архив| H["research-NN.md"]
-    E --> T["Проба RGB и первая пара · trial.py / near.py"]
-    T -->|провал| D["Стоп"]
-    D --> C
-    T -->|в допуске и быстрее| V["Verifier · GPT-6.2 Sol medium"]
-    V --> W["verify.py / near.py"]
-    T --> J["results/*.json"]
-    W --> J
-    J --> K["check.py / near.py"]
-    K -->|скорость, RGB| C
-    V -->|вердикт| C
+    C[Coordinator] --> R[Researcher · 8 идей]
+    P[Профиль и история] --> R
+    R --> A[Engineer A · шанс]
+    R --> B[Engineer B · потенциал]
+    R --> D[Engineer C · радикальная идея]
+    A & B & D --> Q[Одна очередь GPU]
+    Q --> T[Проба RGB и AB]
+    T -->|шум| BA[Обратная пара BA]
+    T -->|явный выигрыш| V[Verifier своей ветки]
+    BA -->|выигрыш в среднем| V
+    V --> F[Оставшиеся пары через очередь]
+    F --> C
+    T & BA & F -->|отказ| S[STATE.md]
     C --> S
-    S --> E
-    S --> V
-    R & E & V & C --> L["events/*.jsonl + Git"]
 ```
 
-Researcher начинает каждый раунд с чистым контекстом. Общение прямое. Один GPU. Один замер за раз.
-Каждый агент завершает свой этап коммитом. [Правила](AGENTS.md).
+Три worktree от одного SHA. Один GPU. [Правила](AGENTS.md) · [Пороги](TASK.md) · [Калибровка](calibrate.py) · [Отбор](screen.py).
+Раунды до 18 сохраняют исходный протокол.
 
 <a id="h18"></a>
 ## 17 · TensorOps по трём фазам X, GEMM K=192 · Near-lossless

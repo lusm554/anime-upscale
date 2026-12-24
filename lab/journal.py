@@ -8,7 +8,8 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parent
-ROLES = ('Coordinator', 'Researcher', 'Engineer', 'Verifier')
+ROLES = ('Coordinator', 'Researcher', 'Engineer', 'Verifier',
+         'EngineerA', 'EngineerB', 'EngineerC', 'VerifierA', 'VerifierB', 'VerifierC')
 KINDS = ('start', 'hypothesis', 'handoff', 'run', 'block', 'review', 'decision', 'commit')
 
 

@@ -54,9 +54,12 @@ def _rgb(path):
         return np.array(image.convert('RGB'))
 
 
-def measure(args):
+def measure(args, *, history=None):
     """Compare both runs to PNGs and one changed input to Exact H8."""
-    first = check_history(args.directory, args.number, args.methods)
+    if history is None:
+        first = check_history(args.directory, args.number, args.methods)
+    else:
+        first = {row['method']: row for row in history[0]} if history else {}
     runs = []
     probes = []
     frames = args.repo / 'frames'
