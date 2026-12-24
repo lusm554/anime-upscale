@@ -2,7 +2,7 @@
 
 Цель — меньше мс на кадр. RGB сохранить. [Задача](TASK.md) · [Память](STATE.md) · [Гипотезы](research.md) · [Журнал 01](events/01/retro.jsonl).
 
-## Архитектура · с раунда 04
+## Архитектура · отбор с 04, режимы с 05
 
 ```mermaid
 flowchart TD
@@ -29,6 +29,32 @@ flowchart TD
 
 Astra 6.3. Общение прямое. Один GPU. Один замер за раз.
 Каждый агент завершает свой этап коммитом. [Правила](AGENTS.md).
+
+## 05 · Восемь каналов PReLU
+
+[Пять идей](research-05.md) · [Журнал](events/05/) · [Замеры](results/05/)
+
+H2 = `gpu`, H6 = `h6`. Проба №4. Затем AB, BA, BA, AB.
+После каждой пары сверить 10 PNG и среднее. STOP → конец. CONTINUE → следующая пара. PASS → 4/4.
+Из корня репо. Веса и среда как в пилоте.
+
+```sh
+set -e
+out=$(mktemp -d)
+ANIME_WEIGHTS=weights/anime.pth .venv/bin/python -m unittest lab.test_h6
+for pair in 1 2 3 4; do
+  dir="$out"
+  if [ "$pair" -ge 3 ]; then dir="$out/repeat"; fi
+  if [ "$pair" = 1 ] || [ "$pair" = 4 ]; then
+    for method in gpu h6; do
+      .venv/bin/python lab/trial.py . weights "$method" "$dir/$method.json"
+    done
+  else
+    .venv/bin/python lab/verify.py . weights h6 --output "$dir/verify-h6.json"
+  fi
+  .venv/bin/python lab/check.py . --results "$out" --method h6 --through "$pair"
+done
+```
 
 ## Разбор
 
