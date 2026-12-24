@@ -20,6 +20,7 @@ constexpr int kOutputHeight = 720;
 constexpr int kInputPixels = kInputWidth * kInputHeight;
 constexpr int kInputBytes = kInputPixels * 3;
 constexpr int kOutputBytes = kOutputWidth * kOutputHeight * 3;
+constexpr int kFusedGroupThreads = 320;
 
 namespace py = pybind11;
 
@@ -174,13 +175,18 @@ id<MTLComputePipelineState> CompileKernel(id<MTLDevice> device, id<MTLLibrary> l
   return pipeline;
 }
 
-void Dispatch(id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> pipeline,
-              std::initializer_list<id<MTLBuffer>> buffers, NSUInteger threads) {
+void Bind(id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> pipeline,
+          std::initializer_list<id<MTLBuffer>> buffers) {
   [encoder setComputePipelineState:pipeline];
   NSUInteger index = 0;
   for (auto buffer : buffers) {
     [encoder setBuffer:buffer offset:0 atIndex:index++];
   }
+}
+
+void Dispatch(id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> pipeline,
+              std::initializer_list<id<MTLBuffer>> buffers, NSUInteger threads) {
+  Bind(encoder, pipeline, buffers);
   [encoder dispatchThreads:MTLSizeMake(threads, 1, 1)
       threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
 }
@@ -191,8 +197,9 @@ class Frame {
         std::vector<at::Tensor> slopes, const std::string& shader,
         const py::array_t<uint16_t, py::array::c_style>& levels,
         const py::array_t<int32_t, py::array::c_style>& horizontal,
-        const py::array_t<int32_t, py::array::c_style>& vertical)
-      : graph_(std::move(weights), std::move(biases), std::move(slopes), true) {
+        const py::array_t<int32_t, py::array::c_style>& vertical, bool fused_horizontal)
+      : graph_(std::move(weights), std::move(biases), std::move(slopes), true),
+        fused_horizontal_(fused_horizontal) {
     @autoreleasepool {
       auto device = at::mps::getCurrentMPSStream()->device();
       auto queue = [[device newCommandQueue] autorelease];
@@ -201,17 +208,29 @@ class Frame {
       auto library = [[device newLibraryWithSource:[NSString stringWithUTF8String:shader.c_str()]
                                           options:nil error:&error] autorelease];
       TORCH_CHECK(library, "H14 Metal source: ", error.localizedDescription.UTF8String);
-      auto pipelines = @[CompileKernel(device, library, @"normalize"),
-                         CompileKernel(device, library, @"finish"),
-                         CompileKernel(device, library, @"horizontal"),
-                         CompileKernel(device, library, @"vertical")];
+      auto pipelines = [NSMutableArray arrayWithArray:@[
+          CompileKernel(device, library, @"normalize"),
+          CompileKernel(device, library, @"vertical")]];
+      if (fused_horizontal_) {
+        auto pipeline = CompileKernel(device, library, @"finish_horizontal");
+        TORCH_CHECK(pipeline.maxTotalThreadsPerThreadgroup >= kFusedGroupThreads &&
+                        pipeline.staticThreadgroupMemoryLength <= device.maxThreadgroupMemoryLength,
+                    "H15 exceeds Metal threadgroup limits");
+        [pipelines addObject:pipeline];
+      } else {
+        [pipelines addObject:CompileKernel(device, library, @"finish")];
+        [pipelines addObject:CompileKernel(device, library, @"horizontal")];
+      }
       auto input = Allocate(device, kInputBytes, MTLResourceStorageModeShared);
       auto normalized = Allocate(device, kInputBytes * 2, MTLResourceStorageModePrivate);
       auto residual = Allocate(device, kInputPixels * 48 * 2, MTLResourceStorageModePrivate);
-      auto pixels = Allocate(device, kInputBytes * 16, MTLResourceStorageModePrivate);
       auto partial = Allocate(device, kInputHeight * 4 * kOutputWidth * 3,
                               MTLResourceStorageModePrivate);
       auto output = Allocate(device, kOutputBytes, MTLResourceStorageModeShared);
+      auto buffers = [NSMutableArray arrayWithArray:@[input, normalized, residual, partial, output]];
+      if (!fused_horizontal_) {
+        [buffers addObject:Allocate(device, kInputBytes * 16, MTLResourceStorageModePrivate)];
+      }
       auto tables = @[Upload(device, levels, 256),
                       Upload(device, horizontal, kOutputWidth * 17),
                       Upload(device, vertical, kOutputHeight * 17)];
@@ -228,7 +247,7 @@ class Frame {
       executable_ = [executable retain];
       pipelines_ = [pipelines retain];
       tables_ = [tables retain];
-      buffers_ = [@[input, normalized, residual, pixels, partial, output] retain];
+      buffers_ = [buffers copy];
       feeds_ = [@[feed] retain];
       results_ = [@[result] retain];
     }
@@ -256,9 +275,8 @@ class Frame {
       auto input = buffers_[0];
       auto normalized = buffers_[1];
       auto residual = buffers_[2];
-      auto pixels = buffers_[3];
-      auto partial = buffers_[4];
-      auto result = buffers_[5];
+      auto partial = buffers_[3];
+      auto result = buffers_[4];
       std::memcpy(input.contents, packed.data(), kInputBytes);
 
       auto* command = [MPSCommandBuffer commandBufferFromCommandQueue:queue_];
@@ -272,11 +290,18 @@ class Frame {
 
       // The graph can rotate the underlying Metal command buffer while encoding.
       encoder = [command computeCommandEncoder];
-      Dispatch(encoder, pipelines_[1], {residual, normalized, pixels}, kInputPixels * 16);
+      if (fused_horizontal_) {
+        Bind(encoder, pipelines_[2], {residual, normalized, tables_[1], partial});
+        [encoder dispatchThreadgroups:MTLSizeMake(kInputHeight, 3, 1)
+                threadsPerThreadgroup:MTLSizeMake(kFusedGroupThreads, 1, 1)];
+      } else {
+        auto pixels = buffers_[5];
+        Dispatch(encoder, pipelines_[2], {residual, normalized, pixels}, kInputPixels * 16);
+        [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
+        Dispatch(encoder, pipelines_[3], {pixels, tables_[1], partial}, partial.length);
+      }
       [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
-      Dispatch(encoder, pipelines_[2], {pixels, tables_[1], partial}, partial.length);
-      [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
-      Dispatch(encoder, pipelines_[3], {partial, tables_[2], result}, kOutputBytes);
+      Dispatch(encoder, pipelines_[1], {partial, tables_[2], result}, kOutputBytes);
       [encoder endEncoding];
       auto last = command.rootCommandBuffer;
       [command commit];
@@ -292,6 +317,7 @@ class Frame {
 
  private:
   Graph graph_;
+  const bool fused_horizontal_;
   id<MTLCommandQueue> queue_;
   MPSGraphExecutable* executable_;
   NSArray<id<MTLComputePipelineState>>* pipelines_;
@@ -313,6 +339,6 @@ PYBIND11_MODULE(_anime_h12, module) {
                           std::vector<at::Tensor>, const std::string&,
                           const py::array_t<uint16_t, py::array::c_style>&,
                           const py::array_t<int32_t, py::array::c_style>&,
-                          const py::array_t<int32_t, py::array::c_style>&>())
+                          const py::array_t<int32_t, py::array::c_style>&, bool>())
       .def("run", &Frame::Run);
 }

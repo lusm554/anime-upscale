@@ -54,6 +54,46 @@ kernel void vertical(device const uchar *src, device const int *table,
 """
 
 
+_FUSED_HORIZONTAL = """
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void finish_horizontal(device const half4 *res, device const half *normalized,
+                              device const int *table, device uchar *partial,
+                              uint2 group [[threadgroup_position_in_grid]],
+                              uint lane [[thread_index_in_threadgroup]]) {
+    // Each packed vector contains the four vertical phases of one column.
+    threadgroup uchar4 row[2560];
+    uint y = group.x, c = group.y;
+    for (uint u = lane; u < 640; u += 320) {
+        uint pixel = y * 640 + u;
+        half4 skip = half4(normalized[pixel * 3 + c]);
+        uchar4 phases[4];
+        for (uint r = 0; r < 4; ++r) {
+            half4 value = res[pixel * 12 + c * 4 + r] + skip;
+            phases[r] = uchar4(rint(clamp(value, half4(0), half4(1)) * half4(255)));
+        }
+        for (uint p = 0; p < 4; ++p) {
+            row[u * 4 + p] = uchar4(phases[0][p], phases[1][p], phases[2][p], phases[3][p]);
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint x = lane; x < 960; x += 320) {
+        device const int *weights = table + x * 17;
+        int4 total = int4(1 << 21);
+        for (uint j = 0; j < 16; ++j) {
+            uint pos = min(uint(weights[0]) + j, 2559u);
+            total += int4(row[pos]) * weights[j + 1];
+        }
+        uchar4 value = uchar4(clamp(total >> 22, int4(0), int4(255)));
+        for (uint r = 0; r < 4; ++r) {
+            partial[((4 * y + r) * 960 + x) * 3 + c] = value[r];
+        }
+    }
+}
+"""
+
+
 _PRELU = """
 kernel void activate(device half4 *x, device const half4 *slope,
                      uint i [[thread_position_in_grid]]) {
@@ -151,15 +191,17 @@ def _check_layout(tensor: torch.Tensor, channels: int) -> None:
 def build(weights: Path, method: str):
     """Build a synchronous RGB8 to 960x720 RGB8 predictor for one frame."""
     if method not in ('metal', 'gpu', 'h3', 'h4', 'h6', 'h7', 'h8', 'h9', 'h10',
-                      'h11', 'h12', 'h13', 'h14'):
+                      'h11', 'h12', 'h13', 'h14', 'h15'):
         raise ValueError(f'Unsupported method {method!r}')
     torch.set_num_threads(2)
     model = load_model(weights / 'anime.pth').to('mps', dtype=torch.float16)
     body = model[:-1]
-    if method == 'h14':
+    if method in ('h14', 'h15'):
         from lab import h12
-        return h12.build_frame(body, _FINISH + _RESIZE,
-                               _table(2560, 960), _table(1920, 720))
+        fused_horizontal = method == 'h15'
+        shader = (_FUSED_HORIZONTAL if fused_horizontal else _FINISH) + _RESIZE
+        return h12.build_frame(body, shader, _table(2560, 960), _table(1920, 720),
+                               fused_horizontal=fused_horizontal)
     use_gpu = method != 'metal'
     source_code = _FINISH + (_RESIZE if use_gpu else '')
     channels_per_thread = {

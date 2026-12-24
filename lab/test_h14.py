@@ -1,4 +1,4 @@
-"""Check H14 RGB accuracy and ownership across calls."""
+"""Check native Metal frame RGB accuracy and ownership across calls."""
 
 import os
 from pathlib import Path
@@ -11,6 +11,11 @@ class FrameTest(unittest.TestCase):
 
     def test_frame_accuracy_and_reuse(self):
         """Keep returned RGB independent when the same input storage changes."""
+        for method in ('h14', 'h15'):
+            with self.subTest(method=method):
+                self._check_frame(method)
+
+    def _check_frame(self, method):
         import numpy as np
         from PIL import Image
         import torch
@@ -28,7 +33,7 @@ class FrameTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             weights = Path(directory)
             (weights / 'anime.pth').symlink_to(Path(os.environ['ANIME_WEIGHTS']).resolve())
-            run = candidate.build(weights, 'h14')
+            run = candidate.build(weights, method)
 
         output = run(rgb)
         self.assertEqual(output.shape, (720, 960, 3))

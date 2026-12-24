@@ -70,11 +70,12 @@ def build_body(body: torch.nn.Sequential, *, constant_parameters: bool = False):
 
 @torch.inference_mode()
 def build_frame(body: torch.nn.Sequential, shader: str,
-                horizontal: np.ndarray, vertical: np.ndarray):
-    """Build H14's synchronous Metal frame executor."""
+                horizontal: np.ndarray, vertical: np.ndarray, *,
+                fused_horizontal: bool = False):
+    """Build the synchronous Metal frame executor."""
     bridge = _load_bridge()
     # Use the same byte conversion and FP16 MPS division as H13.
     levels = torch.arange(256, dtype=torch.uint8).to('mps', dtype=torch.float16)
     levels = (levels[None, None, None, :] / 255).cpu().numpy().reshape(256)
     return bridge.Frame(*_parameters(body, True), shader + _NORMALIZE,
-                        levels.view(np.uint16), horizontal, vertical).run
+                        levels.view(np.uint16), horizontal, vertical, fused_horizontal).run
