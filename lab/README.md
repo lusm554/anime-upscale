@@ -30,6 +30,26 @@ flowchart TD
 Researcher начинает каждый раунд с чистым контекстом. Общение прямое. Один GPU. Один замер за раз.
 Каждый агент завершает свой этап коммитом. [Правила](AGENTS.md).
 
+## 07 · Обратная нумерация строк PReLU
+
+[Отбор](research-07.md) · [Журнал](events/07/) · [Замеры](results/07/) · [Короткий старт](START.md)
+
+Проверить сохранённые результаты без GPU. Для нового замера — общий цикл ниже с `candidate=h8`.
+
+```sh
+.venv/bin/python lab/check.py . --results lab/results/07 --method h8
+```
+
+## 07 · Обратная нумерация строк PReLU
+
+[Отбор](research-07.md) · [Журнал](events/07/) · [Замеры](results/07/) · [Короткий старт](START.md)
+
+Проверка сохранённых пар без GPU. H8 принят против H2. База следующих раундов — h8.
+
+```sh
+.venv/bin/python lab/check.py . --results lab/results/07 --method h8
+```
+
 ## 06 · Неблокирующий ввод на H3
 
 [Пять идей](research-06.md) · [Журнал](events/06/) · [Замеры](results/06/)
@@ -56,25 +76,28 @@ done
 
 [Пять идей](research-05.md) · [Журнал](events/05/) · [Замеры](results/05/)
 
-H2 = `gpu`, H6 = `h6`. Проба №4. Затем AB, BA, BA, AB.
+## Общий цикл · 05 и 07
+
+H2 = `gpu`. Выбери один вариант — `h6` или `h8`. Проба №4. Затем AB, BA, BA, AB.
 После каждой пары сверить 10 PNG и среднее. STOP → конец. CONTINUE → следующая пара. PASS → 4/4.
 Из корня репо. Веса и среда как в пилоте.
 
 ```sh
 set -e
+candidate=h8
 out=$(mktemp -d)
-ANIME_WEIGHTS=weights/anime.pth .venv/bin/python -m unittest lab.test_h6
+ANIME_WEIGHTS=weights/anime.pth .venv/bin/python -m unittest "lab.test_h6.FrameFourTest.test_${candidate}"
 for pair in 1 2 3 4; do
   dir="$out"
   if [ "$pair" -ge 3 ]; then dir="$out/repeat"; fi
   if [ "$pair" = 1 ] || [ "$pair" = 4 ]; then
-    for method in gpu h6; do
+    for method in gpu "$candidate"; do
       .venv/bin/python lab/trial.py . weights "$method" "$dir/$method.json"
     done
   else
-    .venv/bin/python lab/verify.py . weights h6 --output "$dir/verify-h6.json"
+    .venv/bin/python lab/verify.py . weights "$candidate" --output "$dir/verify-$candidate.json"
   fi
-  .venv/bin/python lab/check.py . --results "$out" --method h6 --through "$pair"
+  .venv/bin/python lab/check.py . --results "$out" --method "$candidate" --through "$pair"
 done
 ```
 
