@@ -2,23 +2,26 @@
 
 Цель — меньше мс на кадр. RGB сохранить. [Задача](TASK.md) · [Память](STATE.md) · [Гипотезы](research.md) · [Журнал 01](events/01/retro.jsonl).
 
-## Архитектура
+## Архитектура · с раунда 04
 
 ```mermaid
 flowchart TD
-    C["Coordinator · high"] -->|приоритет, GPU| E["Engineer · medium"]
-    C -->|задача| R["Researcher · ultra"]
-    R <-->|гипотеза, замер| E
-    E <-->|код, замечания| V["Verifier · high"]
-    E --> T["trial.py"]
+    C["Coordinator · high"] -->|цель и база| R["Researcher · ultra"]
+    S["STATE.md + история замеров"] --> R
+    R --> F["Сравнить 5 идей"]
+    F -->|одна идея| E["Engineer · medium"]
+    F -->|четыре в архив| H["research-NN.md"]
+    E --> T["Проба RGB и первая пара · trial.py"]
+    T -->|провал| D["Стоп"]
+    D --> C
+    T -->|точно и быстрее| V["Verifier · high"]
     V --> W["verify.py"]
     T --> J["results/*.json"]
     W --> J
     J --> K["check.py"]
     K -->|скорость, RGB| C
     V -->|вердикт| C
-    C --> S["STATE.md"]
-    S --> R
+    C --> S
     S --> E
     S --> V
     R & E & V & C --> L["events/*.jsonl + Git"]
