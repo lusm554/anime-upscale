@@ -1,4 +1,4 @@
-"""Recheck a serial RGB8 candidate, then the original ESR model, in fresh processes."""
+"""Recheck a serial RGB8 candidate, then its baseline, in fresh processes."""
 
 import argparse
 from concurrent import futures
@@ -11,6 +11,8 @@ import time
 
 import numpy as np
 from PIL import Image
+
+_BASELINES = {'metal': 'esr', 'gpu': 'esr', 'h3': 'gpu'}
 
 
 def _check_frame(frame, shape):
@@ -92,13 +94,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('repo', type=Path)
     parser.add_argument('weights', type=Path)
-    parser.add_argument('method', choices=['metal', 'gpu'])
+    parser.add_argument('method', choices=_BASELINES)
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
-    path = args.output or Path('results') / f'verify-{args.method}.json'
+    control = _BASELINES[args.method]
+    directory = Path('results/02') if control == 'gpu' else Path('results')
+    path = args.output or directory / f'verify-{args.method}.json'
 
     trial, actual = _fresh_run(args, args.method)
-    baseline, expected = _fresh_run(args, 'esr')
+    baseline, expected = _fresh_run(args, control)
     differences = [_compare(a, b) for a, b in zip(actual, expected, strict=True)]
     probe = differences.pop()
     total = sum(d['different_bytes'] for d in differences)
