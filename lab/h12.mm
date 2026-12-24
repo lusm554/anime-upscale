@@ -220,21 +220,47 @@ void Dispatch(id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> 
       threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
 }
 
+void PackWinogradWeights(const at::Tensor& packed, id<MTLBuffer> buffer) {
+  // HWIO rows become the four F(2,3) filter planes. Round once to FP16.
+  constexpr int plane_size = 3 * kFeatureChannels * kFeatureChannels;
+  const auto* taps = packed.const_data_ptr<at::Half>();
+  auto* planes = static_cast<at::Half*>(buffer.contents);
+  for (int i = 0; i < plane_size; ++i) {
+    const float top = taps[i];
+    const float center = taps[plane_size + i];
+    const float bottom = taps[2 * plane_size + i];
+    planes[i] = taps[i];
+    planes[plane_size + i] = (top + center + bottom) * 0.5f;
+    planes[2 * plane_size + i] = (top - center + bottom) * 0.5f;
+    planes[3 * plane_size + i] = taps[2 * plane_size + i];
+  }
+}
+
 class TensorBody {
  public:
   TensorBody(id<MTLDevice> device, id<MTLCommandQueue> queue, id<MTLLibrary> library,
              NSUInteger feature_bytes, const std::vector<at::Tensor>& weights,
-             const std::vector<at::Tensor>& biases, const std::vector<at::Tensor>& slopes) {
+             const std::vector<at::Tensor>& biases, const std::vector<at::Tensor>& slopes,
+             bool winograd)
+      : grid_(winograd ? MTLSizeMake(kInputWidth / kTensorTile, kInputHeight / 2, 1)
+                       : MTLSizeMake(kInputWidth / 64, kInputHeight, 1)),
+        threads_(MTLSizeMake(winograd ? 64 : kTensorGroupThreads, 1, 1)) {
     auto pipeline = CompileKernel(device, library, @"tensor_convolution");
     TORCH_CHECK(pipeline.threadExecutionWidth == 32 &&
-                    pipeline.maxTotalThreadsPerThreadgroup >= kTensorGroupThreads,
-                "H17 requires four 32-lane SIMD groups per threadgroup");
+                    pipeline.maxTotalThreadsPerThreadgroup >= threads_.width &&
+                    pipeline.staticThreadgroupMemoryLength <= device.maxThreadgroupMemoryLength,
+                "TensorOps convolution exceeds Metal threadgroup limits");
     auto scratch = Allocate(device, feature_bytes, MTLResourceStorageModePrivate);
     auto buffers = [NSMutableArray arrayWithCapacity:2 * (kConvolutions - 2)];
     for (int layer = 1; layer < kConvolutions - 1; ++layer) {
       auto packed = weights[layer].permute({2, 3, 1, 0}).contiguous();
-      auto weight = Allocate(device, packed.nbytes(), MTLResourceStorageModeShared);
-      std::memcpy(weight.contents, packed.const_data_ptr<at::Half>(), packed.nbytes());
+      auto weight = Allocate(device, winograd ? packed.nbytes() / 3 * 4 : packed.nbytes(),
+                             MTLResourceStorageModeShared);
+      if (winograd) {
+        PackWinogradWeights(packed, weight);
+      } else {
+        std::memcpy(weight.contents, packed.const_data_ptr<at::Half>(), packed.nbytes());
+      }
       constexpr NSUInteger row_bytes = kFeatureChannels * sizeof(at::Half);
       auto affine = Allocate(device, 2 * kTensorTile * row_bytes, MTLResourceStorageModeShared);
       auto* rows = static_cast<char*>(affine.contents);
@@ -273,14 +299,15 @@ class TensorBody {
     for (NSUInteger layer = 0; layer < kConvolutions - 2; ++layer) {
       Bind(encoder, pipeline_,
            {source, parameters_[2 * layer], parameters_[2 * layer + 1], destination});
-      [encoder dispatchThreadgroups:MTLSizeMake(kInputWidth / 64, kInputHeight, 1)
-              threadsPerThreadgroup:MTLSizeMake(kTensorGroupThreads, 1, 1)];
+      [encoder dispatchThreadgroups:grid_ threadsPerThreadgroup:threads_];
       [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
       std::swap(source, destination);
     }
   }
 
  private:
+  const MTLSize grid_;
+  const MTLSize threads_;
   id<MTLComputePipelineState> pipeline_;
   id<MTLBuffer> scratch_;
   NSArray<id<MTLBuffer>>* parameters_;
@@ -294,9 +321,9 @@ class Frame {
         const py::array_t<uint16_t, py::array::c_style>& levels,
         const py::array_t<int32_t, py::array::c_style>& horizontal,
         const py::array_t<int32_t, py::array::c_style>& vertical, bool fused_horizontal,
-        bool window_input, bool tensor_body)
+        bool window_input, const std::string& tensor_body)
       : graph_(weights, biases, slopes, true, window_input,
-               tensor_body ? GraphSegment::kFirst : GraphSegment::kFull),
+               tensor_body.empty() ? GraphSegment::kFull : GraphSegment::kFirst),
         fused_horizontal_(fused_horizontal),
         normalize_threads_(window_input ? kInputPixels : kInputBytes) {
     @autoreleasepool {
@@ -305,7 +332,7 @@ class Frame {
       TORCH_CHECK(queue, "H14 could not create its Metal command queue");
       NSError* error = nil;
       MTLCompileOptions* options = nil;
-      if (tensor_body) {
+      if (!tensor_body.empty()) {
         options = [[[MTLCompileOptions alloc] init] autorelease];
         options.languageVersion = MTLLanguageVersion4_0;
       }
@@ -345,12 +372,12 @@ class Frame {
                                                          shape:graph_.InputShape()
                                                       dataType:MPSDataTypeFloat16] autorelease];
       id<MTLBuffer> first_output = residual;
-      if (tensor_body) {
+      if (!tensor_body.empty()) {
         Graph last_graph(weights, biases, slopes, true, false, GraphSegment::kLast);
         const auto feature_bytes = ElementCount(graph_.OutputShape()) * sizeof(at::Half);
         auto padded = Allocate(device, feature_bytes, MTLResourceStorageModePrivate);
         tensor_body_ = std::make_unique<TensorBody>(
-            device, queue, library, feature_bytes, weights, biases, slopes);
+            device, queue, library, feature_bytes, weights, biases, slopes, tensor_body == "h20c");
         auto last_executable = last_graph.Compile(device);
         TORCH_CHECK(last_executable, "H17 final graph compilation failed");
         auto last_input = [[[MPSGraphTensorData alloc] initWithMTLBuffer:padded
@@ -488,7 +515,8 @@ PYBIND11_MODULE(_anime_h12, module) {
                           std::vector<at::Tensor>, const std::string&,
                           const py::array_t<uint16_t, py::array::c_style>&,
                           const py::array_t<int32_t, py::array::c_style>&,
-                          const py::array_t<int32_t, py::array::c_style>&, bool, bool, bool>())
+                          const py::array_t<int32_t, py::array::c_style>&, bool, bool,
+                          const std::string&>())
       .def("run", &Frame::Run);
   py::class_<StageProfile>(module, "StageProfile")
       .def(py::init<Frame&, std::vector<at::Tensor>, std::vector<at::Tensor>,

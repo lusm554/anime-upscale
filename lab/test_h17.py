@@ -52,7 +52,7 @@ class TensorFrameTest(unittest.TestCase):
         rgb = np.random.default_rng(17).integers(0, 2, (480, 640, 3), dtype=np.uint8)
         rgb *= 255
         expected = baseline(rgb)
-        for method in ('h17', 'h18'):
+        for method in ('h17', 'h18', 'h20c'):
             with self.subTest(method=method):
                 actual = h12.build_frame(body, shader, horizontal, vertical, tensor_body=method)
                 probe = rgb.copy()

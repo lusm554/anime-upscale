@@ -196,18 +196,18 @@ def _check_layout(tensor: torch.Tensor, channels: int) -> None:
 def build(weights: Path, method: str):
     """Build a synchronous RGB8 to 960x720 RGB8 predictor for one frame."""
     if method not in ('metal', 'gpu', 'h3', 'h4', 'h6', 'h7', 'h8', 'h9', 'h10',
-                      'h11', 'h12', 'h13', 'h14', 'h15', 'h16', 'h17', 'h18'):
+                      'h11', 'h12', 'h13', 'h14', 'h15', 'h16', 'h17', 'h18', 'h20c'):
         raise ValueError(f'Unsupported method {method!r}')
     torch.set_num_threads(2)
     model = load_model(weights / 'anime.pth').to('mps', dtype=torch.float16)
     body = model[:-1]
-    if method in ('h14', 'h15', 'h16', 'h17', 'h18'):
+    if method in ('h14', 'h15', 'h16', 'h17', 'h18', 'h20c'):
         from lab import h12
         fused_horizontal = method == 'h15'
         shader = (_FUSED_HORIZONTAL if fused_horizontal else _FINISH) + _RESIZE
         return h12.build_frame(body, shader, _table(2560, 960), _table(1920, 720),
                                fused_horizontal=fused_horizontal, window_input=method == 'h16',
-                               tensor_body=method if method in ('h17', 'h18') else None)
+                               tensor_body=method if method in ('h17', 'h18', 'h20c') else None)
     use_gpu = method != 'metal'
     source_code = _FINISH + (_RESIZE if use_gpu else '')
     channels_per_thread = {
