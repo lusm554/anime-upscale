@@ -17,7 +17,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('repo', type=Path)
     parser.add_argument('weights', type=Path)
-    parser.add_argument('method', choices=['esr', 'metal', 'gpu', 'h3', 'h4', 'h6', 'h7', 'h8', 'h9'])
+    parser.add_argument('method', choices=['esr', 'metal', 'gpu', 'h3', 'h4', 'h6', 'h7', 'h8', 'h9', 'h10'])
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
     sys.path.insert(0, str(args.repo.resolve()))

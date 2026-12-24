@@ -54,12 +54,12 @@ class DecisionTest(unittest.TestCase):
 
     def test_four_ordered_pairs(self):
         """Full protocols require AB BA BA AB."""
-        for method in ('h4', 'h6', 'h7', 'h8', 'h9'):
+        for method in ('h4', 'h6', 'h7', 'h8', 'h9', 'h10'):
             with self.subTest(method=method):
                 self._four_pairs(method)
 
     def _four_pairs(self, candidate):
-        baseline = 'h8' if candidate == 'h9' else 'gpu'
+        baseline = {'h9': 'h8', 'h10': 'h8'}.get(candidate, 'gpu')
 
         def run(method, step):
             src = self.report['runs'][int(method == baseline)]
@@ -115,14 +115,13 @@ class DecisionTest(unittest.TestCase):
 
     def test_screen_stops_on_tie_and_only_advances_a_win(self):
         """One win allows a verifier run without accepting the candidate."""
-        for method in ('h6', 'h7', 'h8', 'h9'):
+        for method in ('h6', 'h7', 'h8', 'h9', 'h10'):
             with self.subTest(method=method):
                 self._screen(method)
 
     def _screen(self, method):
         base = dict(self.report['runs'][1], started_ns=1, ended_ns=2)
-        if method == 'h9':
-            base['method'] = 'h8'
+        base['method'] = {'h9': 'h8', 'h10': 'h8'}.get(method, 'gpu')
         path = self.directory / (base['method'] + '.json')
         path.write_text(json.dumps(base))
         trial = dict(base, method=method, started_ns=3, ended_ns=4)
