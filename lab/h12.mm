@@ -4,6 +4,7 @@
 #include <pybind11/stl.h>
 #include <torch/csrc/utils/pybind.h>
 
+#include <chrono>
 #include <cstring>
 #include <initializer_list>
 #include <memory>
@@ -64,13 +65,14 @@ class Graph {
  public:
   Graph(std::vector<at::Tensor> weights, std::vector<at::Tensor> biases,
         std::vector<at::Tensor> slopes, bool constant_parameters, bool window_input = false,
-        GraphSegment segment = GraphSegment::kFull) {
+        GraphSegment segment = GraphSegment::kFull, int begin_layer = 0,
+        int end_layer = kConvolutions) {
     TORCH_CHECK(weights.size() == kConvolutions && biases.size() == kConvolutions &&
                     slopes.size() == kConvolutions - 1,
                 "H12 requires 18 convolutions and 17 PReLUs");
     @autoreleasepool {
       graph_ = [[[MPSGraph alloc] init] autorelease];
-      int input_channels = window_input ? 32 : 3;
+      int input_channels = begin_layer ? 64 : (window_input ? 32 : 3);
       MPSShape* input_shape = segment == GraphSegment::kLast
           ? @[@1, @(kInputHeight + 2), @(kInputWidth + 2), @(kFeatureChannels)]
           : @[@1, @(kInputHeight), @(kInputWidth), @(input_channels)];
@@ -80,8 +82,8 @@ class Graph {
       NSMutableDictionary* parameters = [NSMutableDictionary dictionary];
       auto descriptor = ConvolutionDescriptor(segment == GraphSegment::kLast ? 0 : 1);
       auto first_descriptor = window_input ? ConvolutionDescriptor(0) : descriptor;
-      int start = segment == GraphSegment::kLast ? kConvolutions - 1 : 0;
-      int end = segment == GraphSegment::kFirst ? 1 : kConvolutions;
+      int start = segment == GraphSegment::kLast ? kConvolutions - 1 : begin_layer;
+      int end = segment == GraphSegment::kFirst ? 1 : end_layer;
       for (int layer = start; layer < end; ++layer) {
         int in_channels = layer == 0 ? input_channels : 64;
         int out_channels = layer == kConvolutions - 1 ? 48 : 64;
@@ -285,6 +287,7 @@ class TensorBody {
 };
 
 class Frame {
+  friend class StageProfile;
  public:
   Frame(std::vector<at::Tensor> weights, std::vector<at::Tensor> biases,
         std::vector<at::Tensor> slopes, const std::string& shader,
@@ -471,6 +474,8 @@ class Frame {
   NSArray<MPSGraphTensorData*>* results_;
 };
 
+#include "profile_h14.h"
+
 }  // namespace
 
 PYBIND11_MODULE(_anime_h12, module) {
@@ -485,4 +490,8 @@ PYBIND11_MODULE(_anime_h12, module) {
                           const py::array_t<int32_t, py::array::c_style>&,
                           const py::array_t<int32_t, py::array::c_style>&, bool, bool, bool>())
       .def("run", &Frame::Run);
+  py::class_<StageProfile>(module, "StageProfile")
+      .def(py::init<Frame&, std::vector<at::Tensor>, std::vector<at::Tensor>,
+                    std::vector<at::Tensor>>(), py::keep_alive<1, 2>())
+      .def("run", &StageProfile::Run);
 }
