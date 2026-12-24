@@ -1,0 +1,124 @@
+"""Serial AnimeVideo v3 inference for 640x480 RGB8 on Apple Silicon."""
+
+import math
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+import torch
+
+from realesrgan import load_model
+
+
+_FINISH = """
+#include <metal_stdlib>
+using namespace metal;
+
+// Reconstruct PixelShuffle(4) and the nearest-neighbor skip in FP16.
+kernel void finish(device const half *res, device const half *x,
+                   device uchar *dst, uint i [[thread_position_in_grid]]) {
+    uint y = i / 2560, w = i % 2560;
+    uint src = (y / 4) * 640 + w / 4;
+    uint phase = (y % 4) * 4 + w % 4;
+    for (uint c = 0; c < 3; ++c) {
+        half value = res[src * 48 + c * 16 + phase] + x[src * 3 + c];
+        dst[i * 3 + c] = uchar(rint(clamp(value, half(0), half(1)) * half(255)));
+    }
+}
+"""
+
+
+_RESIZE = """
+// Pillow rounds and clips RGB8 after each pass, even for the intermediate.
+inline uchar filter_channel(device const uchar *src, device const int *row,
+                            uint step, uint length) {
+    int total = 1 << 21;
+    for (uint j = 0; j < 16; ++j) {
+        uint pos = min(uint(row[0]) + j, length - 1);
+        total += int(src[pos * step]) * row[j + 1];
+    }
+    return uchar(clamp(total >> 22, 0, 255));
+}
+
+kernel void horizontal(device const uchar *src, device const int *table,
+                       device uchar *dst, uint i [[thread_position_in_grid]]) {
+    uint x = (i / 3) % 960, y = i / (960 * 3);
+    dst[i] = filter_channel(src + y * 2560 * 3 + i % 3, table + x * 17, 3, 2560);
+}
+
+kernel void vertical(device const uchar *src, device const int *table,
+                     device uchar *dst, uint i [[thread_position_in_grid]]) {
+    uint y = i / (960 * 3);
+    dst[i] = filter_channel(src + i % (960 * 3), table + y * 17, 960 * 3, 1920);
+}
+"""
+
+
+def _sinc(x: float) -> float:
+    angle = x * math.pi
+    return math.sin(angle) / angle if angle else 1.0
+
+
+def _table(length: int, output: int) -> np.ndarray:
+    """Pack each 8:3 Lanczos window as its start and 16 signed Q22 weights."""
+    scale = length / output
+    radius = 3 * scale
+    rows = np.zeros((output, 17), dtype=np.int32)
+    for j, row in enumerate(rows):
+        center = (j + 0.5) * scale
+        start = max(0, int(center - radius + 0.5))
+        end = min(length, int(center + radius + 0.5))
+        row[0] = start
+        taps = []
+        total = 0.0
+        for i in range(start, end):
+            x = (i - center + 0.5) * (1 / scale)
+            weight = _sinc(x) * _sinc(x / 3) if -3 <= x < 3 else 0.0
+            taps.append(weight)
+            total += weight
+        for index, weight in enumerate(taps, 1):
+            row[index] = int(weight / total * (1 << 22) + math.copysign(0.5, weight))
+    return rows
+
+
+def _check_layout(tensor: torch.Tensor, channels: int) -> None:
+    if (tensor.shape != (1, channels, 480, 640)
+            or tensor.dtype != torch.float16
+            or not tensor.is_contiguous(memory_format=torch.channels_last)):
+        raise RuntimeError('Metal finish requires packed channels-last FP16')
+
+
+def build(weights: Path, method: str):
+    """Build a synchronous RGB8 to 960x720 RGB8 predictor for one frame."""
+    if method not in ('metal', 'gpu'):
+        raise ValueError(f'Unsupported method {method!r}')
+    torch.set_num_threads(2)
+    model = load_model(weights / 'anime.pth').to('mps', dtype=torch.float16)
+    body = model[:-1]
+    use_gpu = method == 'gpu'
+    shader = torch.mps.compile_shader(_FINISH + (_RESIZE if use_gpu else ''))
+    if use_gpu:
+        horizontal = torch.from_numpy(_table(2560, 960)).to('mps')
+        vertical = torch.from_numpy(_table(1920, 720)).to('mps')
+
+    @torch.inference_mode()
+    def transform(rgb: np.ndarray) -> np.ndarray:
+        if rgb.shape != (480, 640, 3) or rgb.dtype != np.uint8:
+            raise ValueError('Expected a 640x480 RGB8 frame')
+        source = torch.from_numpy(np.ascontiguousarray(rgb))
+        x = source.to('mps', dtype=torch.float16).permute(2, 0, 1)[None] / 255
+        _check_layout(x, 3)
+        residual = body(x)
+        _check_layout(residual, 48)
+        pixels = torch.empty((1920, 2560, 3), dtype=torch.uint8, device='mps')
+        shader.finish(residual, x, pixels, threads=1920 * 2560)
+        if use_gpu:
+            temp = torch.empty((1920, 960, 3), dtype=torch.uint8, device='mps')
+            output = torch.empty((720, 960, 3), dtype=torch.uint8, device='mps')
+            shader.horizontal(pixels, horizontal, temp, threads=temp.numel())
+            shader.vertical(temp, vertical, output, threads=output.numel())
+            return output.cpu().numpy()
+        image = Image.fromarray(pixels.cpu().numpy())
+        return np.asarray(image.resize((960, 720), Image.Resampling.LANCZOS))
+
+    return transform
