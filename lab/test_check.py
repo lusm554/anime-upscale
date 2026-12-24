@@ -53,8 +53,8 @@ class DecisionTest(unittest.TestCase):
             self.decide()
 
     def test_four_ordered_pairs(self):
-        """Both full protocols require AB BA BA AB."""
-        for method in ('h4', 'h6'):
+        """Full protocols require AB BA BA AB."""
+        for method in ('h4', 'h6', 'h7'):
             with self.subTest(method=method):
                 self._four_pairs(method)
 
@@ -111,23 +111,28 @@ class DecisionTest(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 check.main()
 
-    def test_h6_screen_stops_on_tie_and_only_advances_a_win(self):
+    def test_screen_stops_on_tie_and_only_advances_a_win(self):
         """One win allows a verifier run without accepting the candidate."""
+        for method in ('h6', 'h7'):
+            with self.subTest(method=method):
+                self._screen(method)
+
+    def _screen(self, method):
         base = dict(self.report['runs'][1], started_ns=1, ended_ns=2)
         (self.directory / 'gpu.json').write_text(json.dumps(base))
-        trial = dict(base, method='h6', started_ns=3, ended_ns=4)
-        path = self.directory / 'h6.json'
+        trial = dict(base, method=method, started_ns=3, ended_ns=4)
+        path = self.directory / f'{method}.json'
         argv = ['check.py', str(LAB.parent), '--results', str(self.directory),
-                '--method', 'h6', '--through', '1']
+                '--method', method, '--through', '1']
         with mock.patch('sys.argv', argv), mock.patch('builtins.print') as output:
             path.write_text(json.dumps(trial))
-            with self.assertRaisesRegex(SystemExit, 'STOP h6 pair 1'):
+            with self.assertRaisesRegex(SystemExit, f'STOP {method} pair 1'):
                 check.main()
             trial['ms'] = [18] * 50
             path.write_text(json.dumps(trial))
             check.main()
-            output.assert_called_with('CONTINUE h6 pair 2')
-            trial['sha256'][3] = 'bad'
+            output.assert_called_with(f'CONTINUE {method} pair 2')
+            trial['sha256'] = ['bad'] * 10
             path.write_text(json.dumps(trial))
             with self.assertRaisesRegex(ValueError, 'differs from repository'):
                 check.main()

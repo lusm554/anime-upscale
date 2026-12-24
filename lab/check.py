@@ -9,17 +9,21 @@ import numpy as np
 from PIL import Image
 
 
+_EARLY_STOP = ('h5', 'h6', 'h7')
+
+
 def main():
     """Reject missing samples, changed RGB, or a win in only one order."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('repo', type=Path)
     parser.add_argument('--results', type=Path, default=Path('results'))
-    parser.add_argument('--method', choices=['gpu', 'h3', 'h4', 'h5', 'h6'], default='gpu')
+    parser.add_argument(
+        '--method', choices=('gpu', 'h3', 'h4', *_EARLY_STOP), default='gpu')
     parser.add_argument(
         '--through', type=int, choices=range(1, 5), default=4,
         help='Check a prefix of the four pairs. Partial wins never yield PASS.')
     args = parser.parse_args()
-    if args.through != 4 and args.method not in ('h5', 'h6'):
+    if args.through != 4 and args.method not in _EARLY_STOP:
         parser.error('--through requires early stopping')
     saved = []
     for i in range(1, 11):
@@ -72,14 +76,14 @@ def main():
     end = 0
     for directory, reverse in schedule[:args.through]:
         batch, won = pair(directory, reverse)
-        if args.method in ('h4', 'h5', 'h6'):
+        if args.method in ('h4', *_EARLY_STOP):
             for run in batch:
                 if not end < run['started_ns'] < run['ended_ns']:
                     raise ValueError('Overlapping or misordered measurements')
                 end = run['ended_ns']
         runs.extend(batch)
         wins.append(won)
-        if args.method in ('h5', 'h6') and not won:
+        if args.method in _EARLY_STOP and not won:
             raise SystemExit(f'STOP {args.method} pair {len(wins)}: no latency gain')
 
     print(f'{args.method} wins {sum(wins)}/{len(wins)}')
