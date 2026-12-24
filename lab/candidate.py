@@ -57,13 +57,16 @@ kernel void vertical(device const uchar *src, device const int *table,
 _PRELU = """
 kernel void activate(device half4 *x, device const half4 *slope,
                      uint i [[thread_position_in_grid]]) {
-    half4 z = x[i];
-    x[i] = select(z * slope[i & 15u], z, z > half4(0));
+    for (uint j = 0; j < VECTORS_PER_THREAD; ++j) {
+        uint index = i * VECTORS_PER_THREAD + j;
+        half4 z = x[index];
+        x[index] = select(z * slope[index & 15u], z, z > half4(0));
+    }
 }
 """
 
 
-def _activated_body(body, shader):
+def _activated_body(body, shader, channels_per_thread):
     """Replace PReLU on fresh convolution outputs only, preserving the skip."""
     blocks = [(body[i], body[i + 1].weight) for i in range(0, 34, 2)]
     for _, weight in blocks:
@@ -77,7 +80,7 @@ def _activated_body(body, shader):
             _check_layout(x, 64)
             if x.storage_offset():
                 raise RuntimeError('Expected zero storage offset for half4')
-            shader.activate(x, weight, threads=x.numel() // 4)
+            shader.activate(x, weight, threads=x.numel() // channels_per_thread)
         return body[-1](x)
 
     return run
@@ -136,16 +139,20 @@ def _check_layout(tensor: torch.Tensor, channels: int) -> None:
 
 def build(weights: Path, method: str):
     """Build a synchronous RGB8 to 960x720 RGB8 predictor for one frame."""
-    if method not in ('metal', 'gpu', 'h3', 'h4'):
+    if method not in ('metal', 'gpu', 'h3', 'h4', 'h6'):
         raise ValueError(f'Unsupported method {method!r}')
     torch.set_num_threads(2)
     model = load_model(weights / 'anime.pth').to('mps', dtype=torch.float16)
     body = model[:-1]
-    use_gpu = method in ('gpu', 'h3', 'h4')
+    use_gpu = method != 'metal'
     source_code = _FINISH + (_RESIZE if use_gpu else '')
-    shader = torch.mps.compile_shader(source_code + (_PRELU if method == 'h3' else ''))
-    if method == 'h3':
-        body = _activated_body(body, shader)
+    channels_per_thread = {'h3': 4, 'h6': 8}.get(method)
+    if channels_per_thread:
+        source_code += f'#define VECTORS_PER_THREAD {channels_per_thread // 4}u\n'
+        source_code += _PRELU
+    shader = torch.mps.compile_shader(source_code)
+    if channels_per_thread:
+        body = _activated_body(body, shader, channels_per_thread)
     if method == 'h4':
         body = _striped_body(body)
     if use_gpu:
