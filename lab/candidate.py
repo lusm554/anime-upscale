@@ -150,17 +150,19 @@ def _check_layout(tensor: torch.Tensor, channels: int) -> None:
 
 def build(weights: Path, method: str):
     """Build a synchronous RGB8 to 960x720 RGB8 predictor for one frame."""
-    if method not in ('metal', 'gpu', 'h3', 'h4', 'h6', 'h7', 'h8', 'h9', 'h10'):
+    if method not in ('metal', 'gpu', 'h3', 'h4', 'h6', 'h7', 'h8', 'h9', 'h10', 'h11'):
         raise ValueError(f'Unsupported method {method!r}')
     torch.set_num_threads(2)
     model = load_model(weights / 'anime.pth').to('mps', dtype=torch.float16)
     body = model[:-1]
     use_gpu = method != 'metal'
     source_code = _FINISH + (_RESIZE if use_gpu else '')
-    channels_per_thread = {'h3': 4, 'h6': 8, 'h7': 4, 'h8': 4, 'h9': 4, 'h10': 4}.get(method)
+    channels_per_thread = {
+        'h3': 4, 'h6': 8, 'h7': 4, 'h8': 4, 'h9': 4, 'h10': 4, 'h11': 4,
+    }.get(method)
     if channels_per_thread:
         source_code += f'#define VECTORS_PER_THREAD {channels_per_thread // 4}u\n'
-        if method in ('h8', 'h10'):
+        if method in ('h8', 'h10', 'h11'):
             source_code += '#define REVERSE_ROWS\n'
         elif method == 'h9':
             source_code += '#define REVERSE_BLOCKS\n'
@@ -175,6 +177,12 @@ def build(weights: Path, method: str):
     if use_gpu:
         horizontal = torch.from_numpy(_table(2560, 960)).to('mps')
         vertical = torch.from_numpy(_table(1920, 720)).to('mps')
+    if method == 'h11':
+        input_buffer = torch.empty((480, 640, 3), dtype=torch.uint8, device='mps')
+        host_storage = torch.mps._host_alias_storage(input_buffer.untyped_storage())
+        input_host = torch.empty(0, dtype=torch.uint8, device='cpu').set_(
+            host_storage, 0, input_buffer.shape, input_buffer.stride()
+        )
 
     @torch.inference_mode()
     def transform(rgb: np.ndarray) -> np.ndarray:
@@ -184,6 +192,12 @@ def build(weights: Path, method: str):
         if method == 'h7':
             # Keep source alive until the blocking output copy completes.
             x = source.to('mps', dtype=torch.float16, non_blocking=True)
+        elif method == 'h11':
+            # Order GPU accesses on both sides of the host write to shared storage.
+            torch.mps.synchronize()
+            input_host.copy_(source)
+            torch.mps.synchronize()
+            x = input_buffer.to(dtype=torch.float16)
         else:
             x = source.to('mps', dtype=torch.float16)
         x = x.permute(2, 0, 1)[None] / 255

@@ -1,4 +1,4 @@
-"""Check PReLU candidates against their baselines and the frame 4 RGB reference."""
+"""Check candidates against their baselines and the frame 4 RGB reference."""
 
 import os
 from pathlib import Path
@@ -28,6 +28,10 @@ class FrameFourTest(unittest.TestCase):
     def test_h10(self):
         """Check that 256-thread groups preserve H8 and reference RGB bytes."""
         self._check_frame('h10', baseline_method='h8')
+
+    def test_h11(self):
+        """Check that shared RGB8 input preserves H8 and reference RGB bytes."""
+        self._check_frame('h11', baseline_method='h8')
 
     def _check_frame(self, method, baseline_method='gpu'):
         import torch
