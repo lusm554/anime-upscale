@@ -1,4 +1,4 @@
-"""Decide the pilot from saved runs and repository RGB references."""
+"""Check a candidate from saved runs and repository RGB references."""
 
 import argparse
 import hashlib
@@ -14,6 +14,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('repo', type=Path)
     parser.add_argument('--results', type=Path, default=Path('results'))
+    parser.add_argument('--method', choices=['gpu', 'h3', 'h4'], default='gpu')
     args = parser.parse_args()
     saved = []
     for i in range(1, 11):
@@ -36,18 +37,25 @@ def main():
               f'p95 {np.percentile(samples, 95):.3f} ms  RGB 10/10')
         return samples.mean()
 
-    base, _, gpu = [check(read(name), name) for name in ('esr', 'metal', 'gpu')]
-    report = read('verify-gpu')
+    method = args.method
+    baseline = 'esr' if method == 'gpu' else 'gpu'
+    base = check(read(baseline), baseline)
+    if method == 'gpu':
+        check(read('metal'), 'metal')
+    first = check(read(method), method)
+    report = read(f'verify-{method}')
     candidate, reference = report['runs']
-    repeat = check(candidate, 'gpu')
-    control = check(reference, 'esr')
+    repeat = check(candidate, method)
+    control = check(reference, baseline)
     if (len(report['frames']) != 10 or report['different_bytes']
             or any(frame['different_bytes'] for frame in report['frames'])
-            or report['probe']['different_bytes']):
+            or report['probe']['different_bytes']
+            or candidate['probe_sha256'] != reference['probe_sha256']
+            or candidate['probe_sha256'] == saved[0]):
         raise ValueError('Verifier found differences')
-    if not (gpu < base and repeat < control):
+    if not (first < base and repeat < control):
         raise SystemExit('Inconsistent latency gain')
-    print(f'PASS gpu  {base / gpu:.3f}x  reverse {control / repeat:.3f}x')
+    print(f'PASS {method}  {base / first:.3f}x  reverse {control / repeat:.3f}x')
 
 
 if __name__ == '__main__':
