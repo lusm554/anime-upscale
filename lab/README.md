@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart TD
-    C["Coordinator · high"] -->|цель и база| R["Researcher · ultra"]
+    C["Coordinator · high"] -->|цель и база| R["Researcher · high"]
     S["STATE.md + история замеров"] --> R
     R --> F["Сравнить 5 идей"]
     F -->|одна идея| E["Engineer · medium"]
@@ -14,7 +14,7 @@ flowchart TD
     E --> T["Проба RGB и первая пара · trial.py"]
     T -->|провал| D["Стоп"]
     D --> C
-    T -->|точно и быстрее| V["Verifier · high"]
+    T -->|точно и быстрее| V["Verifier · medium"]
     V --> W["verify.py"]
     T --> J["results/*.json"]
     W --> J

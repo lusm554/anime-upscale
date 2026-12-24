@@ -1,0 +1,1 @@
+{"utc": "2026-12-24T12:57:23.495385+00:00", "iteration": "04", "role": "Engineer", "kind": "start", "target": null, "message": "H5 / PReLU. Восемь каналов за поток.", "artifact": "candidate.py", "head": "50fa819dc50f78fe52c61ef0161a27b3ba3d8a78"}

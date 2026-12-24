@@ -1,5 +1,7 @@
 # Команда · правила
 
+С 05 · Astra 6.3. Coordinator high. Researcher high. Engineer medium. Verifier medium.
+
 - Прочти TASK.md, STATE.md, журнал итерации. Стиль caveman. Markdown, сообщения, коммиты.
 - Формат — ID / факт / файл / кому ход. Общайся напрямую. GPU выдаёт Coordinator.
 - Coordinator ведёт STATE.md. Researcher ведёт гипотезы. Engineer пишет код и замеры. Verifier повторяет, ищет ошибки.
