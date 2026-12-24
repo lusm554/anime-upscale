@@ -1,6 +1,6 @@
 # Anime upscale · 480p → 720p
 
-[Лаборатория агентов](lab/README.md) · [Результаты пилота](lab/STATE.md)
+[Оригинал · Real-ESRGAN · H12](#h12) · [Лаборатория агентов](lab/README.md) · [Результаты пилота](lab/STATE.md)
 
 **[Смотреть видео 480p и 720p](https://lusm554.github.io/anime-upscale/#video)** · [10 стоп-кадров](https://lusm554.github.io/anime-upscale/#frames)
 
@@ -34,6 +34,28 @@ Apple M5 Pro · 48 ГиБ · 640×480 → 960×720. Пять проходов п
 CPU — время всех потоков. RSS — пик памяти процесса. MPS — наблюдаемый пик памяти тензоров GPU. Память общая, столбцы не складываются.
 
 [Методика и команды](BENCHMARK.md) · [Сырые замеры](results/)
+
+<a id="h12"></a>
+## Оригинал, Real-ESRGAN и H12
+
+Серия 44 · 10 сцен. Нажми на кадр, чтобы открыть PNG в полном размере.
+
+В центре — исходная Real-ESRGAN AnimeVideo v3. Справа — те же веса в одном графе Apple MPSGraph.
+H12 изменил **3,17% пикселей**. Разница по каждому каналу — максимум 1 из 255. Больше всего отличий в кадре с сеткой на 08:16.
+Последняя колонка — доля пикселей, где у двух апскейлов отличается хотя бы один канал. [Замеры H12](lab/README.md#quality).
+
+| Время | Оригинал · 640×480 | Real-ESRGAN · 960×720 | H12 · 960×720 | Отличия |
+|:---:|:---:|:---:|:---:|---:|
+| 02:56 | [![Оригинал 02:56](frames/480-01.png)](frames/480-01.png) | [![Real-ESRGAN 02:56](frames/ai-01.png)](frames/ai-01.png) | [![H12 02:56](frames/h12-01.png)](frames/h12-01.png) | 2,56% |
+| 06:08 | [![Оригинал 06:08](frames/480-02.png)](frames/480-02.png) | [![Real-ESRGAN 06:08](frames/ai-02.png)](frames/ai-02.png) | [![H12 06:08](frames/h12-02.png)](frames/h12-02.png) | 2,89% |
+| 07:12 | [![Оригинал 07:12](frames/480-03.png)](frames/480-03.png) | [![Real-ESRGAN 07:12](frames/ai-03.png)](frames/ai-03.png) | [![H12 07:12](frames/h12-03.png)](frames/h12-03.png) | 2,56% |
+| 08:16 | [![Оригинал 08:16](frames/480-04.png)](frames/480-04.png) | [![Real-ESRGAN 08:16](frames/ai-04.png)](frames/ai-04.png) | [![H12 08:16](frames/h12-04.png)](frames/h12-04.png) | 5,61% |
+| 09:53 | [![Оригинал 09:53](frames/480-05.png)](frames/480-05.png) | [![Real-ESRGAN 09:53](frames/ai-05.png)](frames/ai-05.png) | [![H12 09:53](frames/h12-05.png)](frames/h12-05.png) | 3,58% |
+| 12:33 | [![Оригинал 12:33](frames/480-06.png)](frames/480-06.png) | [![Real-ESRGAN 12:33](frames/ai-06.png)](frames/ai-06.png) | [![H12 12:33](frames/h12-06.png)](frames/h12-06.png) | 3,28% |
+| 14:09 | [![Оригинал 14:09](frames/480-07.png)](frames/480-07.png) | [![Real-ESRGAN 14:09](frames/ai-07.png)](frames/ai-07.png) | [![H12 14:09](frames/h12-07.png)](frames/h12-07.png) | 2,97% |
+| 16:49 | [![Оригинал 16:49](frames/480-08.png)](frames/480-08.png) | [![Real-ESRGAN 16:49](frames/ai-08.png)](frames/ai-08.png) | [![H12 16:49](frames/h12-08.png)](frames/h12-08.png) | 2,87% |
+| 18:57 | [![Оригинал 18:57](frames/480-09.png)](frames/480-09.png) | [![Real-ESRGAN 18:57](frames/ai-09.png)](frames/ai-09.png) | [![H12 18:57](frames/h12-09.png)](frames/h12-09.png) | 2,52% |
+| 20:01 | [![Оригинал 20:01](frames/480-10.png)](frames/480-10.png) | [![Real-ESRGAN 20:01](frames/ai-10.png)](frames/ai-10.png) | [![H12 20:01](frames/h12-10.png)](frames/h12-10.png) | 2,87% |
 
 ## Смотри офлайн
 
