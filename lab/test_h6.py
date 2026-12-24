@@ -1,4 +1,4 @@
-"""Check PReLU candidates against H2 and the frame 4 RGB reference."""
+"""Check PReLU candidates against their baselines and the frame 4 RGB reference."""
 
 import os
 from pathlib import Path
@@ -21,7 +21,11 @@ class FrameFourTest(unittest.TestCase):
         """Check that reversing rows preserves RGB bytes."""
         self._check_frame('h8')
 
-    def _check_frame(self, method):
+    def test_h9(self):
+        """Check that reversing blocks preserves H8 and reference RGB bytes."""
+        self._check_frame('h9', baseline_method='h8')
+
+    def _check_frame(self, method, baseline_method='gpu'):
         import torch
         if not torch.backends.mps.is_available():
             self.skipTest('Requires MPS')
@@ -33,7 +37,7 @@ class FrameFourTest(unittest.TestCase):
             source = np.array(image.convert('RGB'))
         with Image.open(frames / 'ai-04.png') as image:
             expected = np.array(image.convert('RGB'))
-        baseline = candidate.build(weights, 'gpu')(source)
+        baseline = candidate.build(weights, baseline_method)(source)
         np.testing.assert_array_equal(baseline, expected, strict=True)
         result = candidate.build(weights, method)(source)
         np.testing.assert_array_equal(result, baseline, strict=True)
