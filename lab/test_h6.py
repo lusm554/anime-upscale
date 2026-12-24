@@ -25,6 +25,10 @@ class FrameFourTest(unittest.TestCase):
         """Check that reversing blocks preserves H8 and reference RGB bytes."""
         self._check_frame('h9', baseline_method='h8')
 
+    def test_h10(self):
+        """Check that 256-thread groups preserve H8 and reference RGB bytes."""
+        self._check_frame('h10', baseline_method='h8')
+
     def _check_frame(self, method, baseline_method='gpu'):
         import torch
         if not torch.backends.mps.is_available():

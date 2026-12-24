@@ -73,7 +73,7 @@ kernel void activate(device half4 *x, device const half4 *slope,
 """
 
 
-def _activated_body(body, shader, channels_per_thread):
+def _activated_body(body, shader, channels_per_thread, group_size=None):
     """Replace PReLU on fresh convolution outputs only, preserving the skip."""
     blocks = [(body[i], body[i + 1].weight) for i in range(0, 34, 2)]
     for _, weight in blocks:
@@ -87,7 +87,11 @@ def _activated_body(body, shader, channels_per_thread):
             _check_layout(x, 64)
             if x.storage_offset():
                 raise RuntimeError('Expected zero storage offset for half4')
-            shader.activate(x, weight, threads=x.numel() // channels_per_thread)
+            threads = x.numel() // channels_per_thread
+            if group_size is None:
+                shader.activate(x, weight, threads=threads)
+            else:
+                shader.activate(x, weight, threads=[threads], group_size=[group_size])
         return body[-1](x)
 
     return run
@@ -146,24 +150,26 @@ def _check_layout(tensor: torch.Tensor, channels: int) -> None:
 
 def build(weights: Path, method: str):
     """Build a synchronous RGB8 to 960x720 RGB8 predictor for one frame."""
-    if method not in ('metal', 'gpu', 'h3', 'h4', 'h6', 'h7', 'h8', 'h9'):
+    if method not in ('metal', 'gpu', 'h3', 'h4', 'h6', 'h7', 'h8', 'h9', 'h10'):
         raise ValueError(f'Unsupported method {method!r}')
     torch.set_num_threads(2)
     model = load_model(weights / 'anime.pth').to('mps', dtype=torch.float16)
     body = model[:-1]
     use_gpu = method != 'metal'
     source_code = _FINISH + (_RESIZE if use_gpu else '')
-    channels_per_thread = {'h3': 4, 'h6': 8, 'h7': 4, 'h8': 4, 'h9': 4}.get(method)
+    channels_per_thread = {'h3': 4, 'h6': 8, 'h7': 4, 'h8': 4, 'h9': 4, 'h10': 4}.get(method)
     if channels_per_thread:
         source_code += f'#define VECTORS_PER_THREAD {channels_per_thread // 4}u\n'
-        if method == 'h8':
+        if method in ('h8', 'h10'):
             source_code += '#define REVERSE_ROWS\n'
         elif method == 'h9':
             source_code += '#define REVERSE_BLOCKS\n'
         source_code += _PRELU
     shader = torch.mps.compile_shader(source_code)
     if channels_per_thread:
-        body = _activated_body(body, shader, channels_per_thread)
+        body = _activated_body(
+            body, shader, channels_per_thread, group_size=256 if method == 'h10' else None
+        )
     if method == 'h4':
         body = _striped_body(body)
     if use_gpu:
