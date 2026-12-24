@@ -1,6 +1,6 @@
 # Лаборатория · AnimeVideo v3
 
-Цель — меньше мс на кадр. RGB сохранить. [Задача](TASK.md) · [Память](STATE.md) · [Гипотезы](research.md) · [Журнал 01](events/01/retro.jsonl).
+Цель — меньше мс на кадр. Две категории качества. [Задача](TASK.md) · [Память](STATE.md) · [Гипотезы](research.md) · [Журнал 01](events/01/retro.jsonl).
 
 ## Архитектура · отбор с 04, режимы с 07
 
@@ -14,7 +14,7 @@ flowchart TD
     E --> T["Проба RGB и первая пара · trial.py"]
     T -->|провал| D["Стоп"]
     D --> C
-    T -->|точно и быстрее| V["Verifier · GPT-6.2 Sol medium"]
+    T -->|в допуске и быстрее| V["Verifier · GPT-6.2 Sol medium"]
     V --> W["verify.py"]
     T --> J["results/*.json"]
     W --> J
@@ -30,87 +30,48 @@ flowchart TD
 Researcher начинает каждый раунд с чистым контекстом. Общение прямое. Один GPU. Один замер за раз.
 Каждый агент завершает свой этап коммитом. [Правила](AGENTS.md).
 
+<a id="quality"></a>
 ## 11 · Один MPSGraph
 
-[Отбор](research-11.md) · [Журнал](events/11/) · [RGB №4](results/11/probe-rgb.json)
+[Отбор](research-11.md) · [Журнал](events/11/) · [Первый отсев Exact](results/11/probe-rgb.json) · [Полный отчёт](results/11/quality.json)
 
-Apple Silicon. Нужны clang++, SDK macOS, PyTorch 2.16.0 и веса из пилота. Мост использует внутренний API PyTorch. Сборка во временной папке до прогрева.
+Сравнение с PNG по худшему каналу. Exact — все байты равны. Near-lossless — есть отличия, максимум 1 из 255. Выше 1 — отказ.
+Доля изменённых пикселей — хотя бы один канал отличается. Контроль совпадения с H8, без HD-эталона.
 
-Из корня. Синтетика и проба. Ожидается расхождение H12. Скорость не измеряли.
+| Порядок | H8 Exact, мс | H12 Near-lossless, мс |
+|---|---:|---:|
+| 1 · H8 → H12 | 18,924 | 14,088 |
+| 2 · H12 → H8 | 18,987 | 15,012 |
+| 3 · H12 → H8 | 19,282 | 15,185 |
+| 4 · H8 → H12 | 18,481 | 14,615 |
 
-```sh
-ANIME_WEIGHTS=weights/anime.pth .venv/bin/python -m unittest lab.test_h12
-.venv/bin/python - <<'PROBE'
-from pathlib import Path
-import numpy as np
-from PIL import Image
-from lab import candidate
+AB BA BA AB. Свежий процесс, 10 прогревов, 50 вызовов. Сборка моста вне замера.
+Среднее H8 → H12 — 18,919 → 14,725 мс. P95 — 19,736 → 15,641 мс. Снижение задержки 22,17%.
 
-frame = np.array(Image.open('frames/480-04.png').convert('RGB'))
-reference = np.array(Image.open('frames/ai-04.png').convert('RGB'), dtype=np.int16)
-for method in ('h8', 'h12'):
-    result = candidate.build(Path('weights'), method)(frame)
-    diff = np.abs(result - reference)
-    print(method, np.count_nonzero(diff), np.count_nonzero(diff.any(axis=2)), diff.max())
-PROBE
-```
+| Кадр | Отличия H12, пиксели | Доля | Макс. ошибка канала |
+|---|---:|---:|---:|
+| 01 | 17693 | 2,56% | 1 |
+| 02 | 19998 | 2,89% | 1 |
+| 03 | 17696 | 2,56% | 1 |
+| 04 | 38772 | 5,61% | 1 |
+| 05 | 24717 | 3,58% | 1 |
+| 06 | 22654 | 3,28% | 1 |
+| 07 | 20504 | 2,97% | 1 |
+| 08 | 19856 | 2,87% | 1 |
+| 09 | 17442 | 2,52% | 1 |
+| 10 | 19822 | 2,87% | 1 |
 
-## 09 и 10 · База H8
+Всего 3,17% пикселей. Средняя абсолютная ошибка по каналам 0,01077 из 255. H8 совпал со всеми PNG.
+На изменённом входе максимум 1. Проба вне десяти сцен. Повторы стабильны.
 
-- [09 · Группы PReLU по 256](research-09.md) · [Журнал](events/09/) · [Замеры](results/09/). Исключена [первая попытка](results/09/invalid/) с разными вызовами Python.
-- [10 · Общий буфер RGB8](research-10.md) · [Журнал](events/10/) · [Замеры](results/10/). H11 использует внутренний API PyTorch. Один вызов за раз.
-
-Сверка архива без GPU. Запускать команды отдельно. STOP означает отсев.
-
-```sh
-.venv/bin/python lab/check.py . --results lab/results/09 --method h10
-.venv/bin/python lab/check.py . --results lab/results/10 --method h11
-```
-
-## 08 · Обратный порядок блоков PReLU
-
-[Отбор](research-08.md) · [Журнал](events/08/) · [Замеры](results/08/)
-
-Проверить сохранённую пару. Ожидается STOP.
+Повторить на Apple Silicon с clang++, SDK macOS, PyTorch 2.16.0 и весами пилота. Мост использует внутренний API PyTorch. Запуск из корня.
 
 ```sh
-.venv/bin/python lab/check.py . --results lab/results/08 --method h9 --through 1
+out=$(mktemp -d)
+.venv/bin/python lab/quality.py . weights h12 "$out/quality.json"
 ```
 
-## 07 · Обратная нумерация строк PReLU
-
-[Отбор](research-07.md) · [Журнал](events/07/) · [Замеры](results/07/) · [Короткий старт](START.md)
-
-Проверить сохранённые результаты без GPU. Для нового замера — общий цикл ниже с `candidate=h8`.
-
-```sh
-.venv/bin/python lab/check.py . --results lab/results/07 --method h8
-```
-
-## 11 · Один MPSGraph
-
-[Отбор](research-11.md) · [Журнал](events/11/) · [RGB №4](results/11/probe-rgb.json)
-
-Apple Silicon. Нужны clang++, SDK macOS, PyTorch 2.16.0 и веса из пилота. Мост использует внутренний API PyTorch. Сборка во временной папке до прогрева.
-
-Из корня. Синтетика и проба. Ожидается расхождение H12. Скорость не измеряли.
-
-```sh
-ANIME_WEIGHTS=weights/anime.pth .venv/bin/python -m unittest lab.test_h12
-.venv/bin/python - <<'PROBE'
-from pathlib import Path
-import numpy as np
-from PIL import Image
-from lab import candidate
-
-frame = np.array(Image.open('frames/480-04.png').convert('RGB'))
-reference = np.array(Image.open('frames/ai-04.png').convert('RGB'), dtype=np.int16)
-for method in ('h8', 'h12'):
-    result = candidate.build(Path('weights'), method)(frame)
-    diff = np.abs(result - reference)
-    print(method, np.count_nonzero(diff), np.count_nonzero(diff.any(axis=2)), diff.max())
-PROBE
-```
+`quality.py` — полный замер H12 с разбором по каналам. Старые отчёты `check.py` остаются в Exact.
 
 ## 09 и 10 · База H8
 
