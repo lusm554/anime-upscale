@@ -294,11 +294,14 @@ class Frame {
         const py::array_t<uint16_t, py::array::c_style>& levels,
         const py::array_t<int32_t, py::array::c_style>& horizontal,
         const py::array_t<int32_t, py::array::c_style>& vertical, bool fused_horizontal,
-        bool window_input, bool tensor_body)
+        bool window_input, bool tensor_body, bool split_graph)
       : graph_(weights, biases, slopes, true, window_input,
-               tensor_body ? GraphSegment::kFirst : GraphSegment::kFull),
+               tensor_body ? GraphSegment::kFirst : GraphSegment::kFull, 0,
+               split_graph ? 1 : kConvolutions),
         fused_horizontal_(fused_horizontal),
         normalize_threads_(window_input ? kInputPixels : kInputBytes) {
+    TORCH_CHECK(!split_graph || (!tensor_body && !window_input && !fused_horizontal),
+                "H19a requires the H14 kernels");
     @autoreleasepool {
       auto device = at::mps::getCurrentMPSStream()->device();
       auto queue = [[device newCommandQueue] autorelease];
@@ -345,6 +348,32 @@ class Frame {
                                                          shape:graph_.InputShape()
                                                       dataType:MPSDataTypeFloat16] autorelease];
       id<MTLBuffer> first_output = residual;
+      auto split_parts = [NSMutableArray array];
+      if (split_graph) {
+        first_output = Allocate(device, ElementCount(graph_.OutputShape()) * sizeof(at::Half),
+                                MTLResourceStorageModePrivate);
+        [buffers addObject:first_output];
+        auto part_input = first_output;
+        int begin = 1;
+        for (int end : {17, kConvolutions}) {
+          Graph part(weights, biases, slopes, true, false, GraphSegment::kFull, begin, end);
+          auto part_output = residual;
+          if (end != kConvolutions) {
+            part_output = Allocate(device, ElementCount(part.OutputShape()) * sizeof(at::Half),
+                                   MTLResourceStorageModePrivate);
+            [buffers addObject:part_output];
+          }
+          auto part_executable = part.Compile(device);
+          TORCH_CHECK(part_executable, "H19a graph segment compilation failed");
+          auto part_feed = [[[MPSGraphTensorData alloc] initWithMTLBuffer:part_input
+              shape:part.InputShape() dataType:MPSDataTypeFloat16] autorelease];
+          auto part_result = [[[MPSGraphTensorData alloc] initWithMTLBuffer:part_output
+              shape:part.OutputShape() dataType:MPSDataTypeFloat16] autorelease];
+          [split_parts addObject:@[part_executable, @[part_feed], @[part_result]]];
+          part_input = part_output;
+          begin = end;
+        }
+      }
       if (tensor_body) {
         Graph last_graph(weights, biases, slopes, true, false, GraphSegment::kLast);
         const auto feature_bytes = ElementCount(graph_.OutputShape()) * sizeof(at::Half);
@@ -376,10 +405,12 @@ class Frame {
       buffers_ = [buffers copy];
       feeds_ = [@[feed] retain];
       results_ = [@[result] retain];
+      if (split_graph) split_parts_ = [split_parts copy];
     }
   }
 
   ~Frame() {
+    [split_parts_ release];
     [last_results_ release];
     [last_inputs_ release];
     [last_executable_ release];
@@ -408,6 +439,11 @@ class Frame {
       auto partial = buffers_[3];
       auto result = buffers_[4];
       std::memcpy(input.contents, packed.data(), kInputBytes);
+      if (split_parts_) {
+        RunSplit();
+        std::memcpy(output.mutable_data(), result.contents, kOutputBytes);
+        return output;
+      }
 
       auto* command = [MPSCommandBuffer commandBufferFromCommandQueue:queue_];
       TORCH_CHECK(command, "H14 could not create a command buffer");
@@ -457,7 +493,56 @@ class Frame {
   }
 
  private:
+  void RunSplit() const {
+    auto submitted = [NSMutableArray<id<MTLCommandBuffer>> arrayWithCapacity:10];
+    auto begin = [&]() {
+      auto command = [MPSCommandBuffer commandBufferFromCommandQueue:queue_];
+      TORCH_CHECK(command, "H19a could not create a command buffer");
+      return command;
+    };
+    auto submit = [&](MPSCommandBuffer* command) {
+      [submitted addObject:command.rootCommandBuffer];
+      [command commit];
+    };
+    auto compute = [&](id<MTLComputePipelineState> pipeline,
+                       std::initializer_list<id<MTLBuffer>> buffers, NSUInteger threads) {
+      auto command = begin();
+      auto encoder = [command computeCommandEncoder];
+      Dispatch(encoder, pipeline, buffers, threads);
+      [encoder endEncoding];
+      submit(command);
+    };
+    auto graph = [&](MPSGraphExecutable* executable, NSArray<MPSGraphTensorData*>* inputs,
+                     NSArray<MPSGraphTensorData*>* outputs) {
+      auto command = begin();
+      // MPSGraph can commit and replace the root during encoding.
+      auto first = [[command.rootCommandBuffer retain] autorelease];
+      [executable encodeToCommandBuffer:command inputsArray:inputs resultsArray:outputs
+                    executionDescriptor:nil];
+      if (first != command.rootCommandBuffer) [submitted addObject:first];
+      submit(command);
+    };
+
+    auto normalized = buffers_[1];
+    auto partial = buffers_[3];
+    auto pixels = buffers_[5];
+    compute(pipelines_[0], {buffers_[0], tables_[0], normalized}, kInputBytes);
+    graph(executable_, feeds_, results_);
+    for (NSArray* part in split_parts_) {
+      graph(part[0], part[1], part[2]);
+    }
+    compute(pipelines_[2], {buffers_[2], normalized, pixels}, kInputPixels * 16);
+    compute(pipelines_[3], {pixels, tables_[1], partial}, partial.length);
+    compute(pipelines_[1], {partial, tables_[2], buffers_[4]}, kOutputBytes);
+    [submitted.lastObject waitUntilCompleted];
+    for (id<MTLCommandBuffer> command in submitted) {
+      TORCH_CHECK(command.status == MTLCommandBufferStatusCompleted,
+                  "H19a command failed: ", command.error.localizedDescription.UTF8String);
+    }
+  }
+
   Graph graph_;
+  NSArray<NSArray*>* split_parts_ = nil;
   std::unique_ptr<TensorBody> tensor_body_;
   id<MTLBuffer> padded_ = nil;
   MPSGraphExecutable* last_executable_ = nil;
@@ -488,7 +573,7 @@ PYBIND11_MODULE(_anime_h12, module) {
                           std::vector<at::Tensor>, const std::string&,
                           const py::array_t<uint16_t, py::array::c_style>&,
                           const py::array_t<int32_t, py::array::c_style>&,
-                          const py::array_t<int32_t, py::array::c_style>&, bool, bool, bool>())
+                          const py::array_t<int32_t, py::array::c_style>&, bool, bool, bool, bool>())
       .def("run", &Frame::Run);
   py::class_<StageProfile>(module, "StageProfile")
       .def(py::init<Frame&, std::vector<at::Tensor>, std::vector<at::Tensor>,

@@ -11,7 +11,7 @@ class FrameTest(unittest.TestCase):
 
     def test_frame_accuracy_and_reuse(self):
         """Keep returned RGB independent when the same input storage changes."""
-        for method in ('h14', 'h15'):
+        for method in ('h14', 'h15', 'h19a'):
             with self.subTest(method=method):
                 self._check_frame(method)
 
@@ -35,13 +35,20 @@ class FrameTest(unittest.TestCase):
             (weights / 'anime.pth').symlink_to(Path(os.environ['ANIME_WEIGHTS']).resolve())
             run = candidate.build(weights, method)
 
+            baseline = candidate.build(weights, 'h14') if method == 'h19a' else None
+
         output = run(rgb)
+        if baseline is not None:
+            np.testing.assert_array_equal(output, baseline(rgb))
         self.assertEqual(output.shape, (720, 960, 3))
         self.assertEqual(output.dtype, np.uint8)
         self.assertLessEqual(np.abs(output.astype(np.int16) - expected).max(), 1)
         snapshot = output.copy()
         rgb[180:212, 310:342] ^= 255
-        self.assertFalse(np.array_equal(run(rgb), snapshot))
+        changed = run(rgb)
+        self.assertFalse(np.array_equal(changed, snapshot))
+        if baseline is not None:
+            np.testing.assert_array_equal(changed, baseline(rgb))
         np.testing.assert_array_equal(output, snapshot)
         rgb[180:212, 310:342] ^= 255
         np.testing.assert_array_equal(run(np.asfortranarray(rgb)), snapshot)

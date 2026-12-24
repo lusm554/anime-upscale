@@ -4,7 +4,7 @@ class StageProfile {
  public:
   StageProfile(Frame& frame, std::vector<at::Tensor> weights, std::vector<at::Tensor> biases,
                std::vector<at::Tensor> slopes) : frame_(frame) {
-    TORCH_CHECK(!frame.fused_horizontal_ && !frame.tensor_body_ &&
+    TORCH_CHECK(!frame.fused_horizontal_ && !frame.tensor_body_ && !frame.split_parts_ &&
                     frame.normalize_threads_ == kInputBytes, "Expected H14");
     @autoreleasepool {
       auto device = frame.queue_.device;
