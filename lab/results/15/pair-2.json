@@ -1,0 +1,307 @@
+{
+  "runs": [
+    {
+      "method": "h16",
+      "started_ns": 1798130321181608000,
+      "ended_ns": 1798130322048506000,
+      "ms": [
+        13.506292,
+        14.006417,
+        13.709625,
+        14.391625,
+        13.49625,
+        14.349292,
+        13.897583,
+        13.541959,
+        13.7355,
+        13.346,
+        14.195333,
+        13.867458,
+        14.504708,
+        14.07275,
+        14.455833,
+        14.2815,
+        14.409,
+        13.922,
+        14.50175,
+        14.29725,
+        13.924875,
+        14.121,
+        14.394542,
+        14.274208,
+        13.861042,
+        14.254834,
+        14.28325,
+        14.251125,
+        13.91425,
+        14.33625,
+        14.219417,
+        13.933208,
+        14.435167,
+        14.365792,
+        14.428833,
+        13.901875,
+        14.594459,
+        14.208208,
+        14.347208,
+        14.205209,
+        14.371041,
+        14.328875,
+        14.281041,
+        14.030625,
+        14.365791,
+        14.217167,
+        13.877833,
+        14.310375,
+        14.332708,
+        14.372875
+      ],
+      "mean_ms": 14.144624160000001,
+      "p95_ms": 14.48108735,
+      "sha256": [
+        "0dfb823d1681b548297b9843528605ad4ee3879354fe8aa8adb84355587cae4f",
+        "e1845caa4045ef766642271d505332e6fbdb0270775254e68cad1b604ed728db",
+        "c48c06c1abd60cfd3fc0cb7d5f06f1b8759f4d4f7d8191670a255348f1e511f1",
+        "239c160896046523743987a009e33c12c83b1f8fcb110fde704df7fcca1bb403",
+        "adf6b371aed98364e7f984785c4f0da94d113f59dc6f5a56032c6c46600d5aa1",
+        "c758911b878d14334132780d1c380d8bb91830e18baa47e907f6759a19aae18e",
+        "001327b3daa11855c0786b9a6e7ad5d1edfffc29b4c87ece88c0421253234473",
+        "d10b5ae2ce51a9202170646ae33b899a7fd9d891c93b55ad11d4fed810da0f38",
+        "9f325f08b2e9d0565834eb72e097c099630616b5f3f5b3e6d0014065087421c6",
+        "a36222fa3ac5ac6095b76f38ed78818ffde4947853c02c0e0c26af3519918843"
+      ],
+      "probe_sha256": "ef1ed32b878bbce15d9cac7095dae397ae5d41cef79f077ead64b7ef30599769",
+      "frames": [
+        {
+          "different_pixels": 17773,
+          "different_bytes": 18069,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.008713831018518518
+        },
+        {
+          "different_pixels": 20038,
+          "different_bytes": 20423,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.009849054783950617
+        },
+        {
+          "different_pixels": 17744,
+          "different_bytes": 18026,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.008693094135802468
+        },
+        {
+          "different_pixels": 38621,
+          "different_bytes": 39530,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.01906346450617284
+        },
+        {
+          "different_pixels": 24756,
+          "different_bytes": 25375,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.012237172067901234
+        },
+        {
+          "different_pixels": 22631,
+          "different_bytes": 23121,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.01115017361111111
+        },
+        {
+          "different_pixels": 20325,
+          "different_bytes": 20742,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.010002893518518519
+        },
+        {
+          "different_pixels": 19790,
+          "different_bytes": 20103,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.009694733796296297
+        },
+        {
+          "different_pixels": 17479,
+          "different_bytes": 17662,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.008517554012345678
+        },
+        {
+          "different_pixels": 19741,
+          "different_bytes": 20007,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.0096484375
+        }
+      ],
+      "probe": {
+        "different_pixels": 17773,
+        "different_bytes": 18072,
+        "over_one": 0,
+        "max_error": 1,
+        "mean_error": 0.008715277777777778
+      }
+    },
+    {
+      "method": "h14",
+      "started_ns": 1798130327185037000,
+      "ended_ns": 1798130328030292000,
+      "ms": [
+        14.133125,
+        13.400209,
+        13.410583,
+        13.831541,
+        13.468667,
+        13.954209,
+        13.355458,
+        13.41075,
+        13.767625,
+        13.349792,
+        13.911291,
+        13.406042,
+        15.027583,
+        13.940625,
+        13.819792,
+        13.773834,
+        13.321167,
+        14.227041,
+        13.809084,
+        13.341375,
+        13.668083,
+        13.859625,
+        14.362041,
+        13.376166,
+        14.310417,
+        13.322666,
+        13.805542,
+        13.825,
+        13.84925,
+        13.7765,
+        13.787958,
+        13.353291,
+        13.762792,
+        13.785125,
+        13.8855,
+        13.809041,
+        13.818125,
+        13.356916,
+        13.828584,
+        14.225417,
+        13.346834,
+        14.294167,
+        13.890667,
+        13.315333,
+        13.810709,
+        13.878917,
+        13.914291,
+        13.739292,
+        13.786583,
+        13.295
+      ],
+      "mean_ms": 13.753992499999999,
+      "p95_ms": 14.3031045,
+      "sha256": [
+        "984bc91bdfebc386c8f1b19cb512d3697acc544da9961091ea0ccfa46e96c660",
+        "157cfa7bdd50e5108d1c893df6fca4c664313db51499e4fb0c5a7b533d2a2244",
+        "975e2dd8e87ff9c202c0b59224c515709339e6d4670bc0569755eb1b889bd424",
+        "79ede3375560b285c11b52c2046867d2a0e4569332ef819c34530c8d97ea9fb7",
+        "837cebe60dab5e30196a08a15daa3e98fc90a4342c4582b9a58438fdfb0f78ce",
+        "6801ebec7b285a34447b7429567c4a4da99eb02196fd892681af03cbd07fad49",
+        "d4d673f95d1f1aa9f10d29b2727696f93ac128a614a6c5c4b1f8b2d19c0fa2cf",
+        "8c2bc6e7c7bbad8fe5745ee5f5abb50292fdc8dfaa22ad7216d1a13db971d2b2",
+        "45263c45c0d021ae103264e1fe6c5d8645d3a7a57cf60dd402730054c0a3ca07",
+        "dba7cc820dd1b69d8e89187e19bc158a453ab0f22a27af155bf2448fed4abebe"
+      ],
+      "probe_sha256": "566dd1dd04a300b403b067c94eb1d91254fb9c031543f3e6a6c09ca0ed808678",
+      "frames": [
+        {
+          "different_pixels": 17693,
+          "different_bytes": 17967,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.008664641203703704
+        },
+        {
+          "different_pixels": 19998,
+          "different_bytes": 20391,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.009833622685185185
+        },
+        {
+          "different_pixels": 17696,
+          "different_bytes": 17950,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.008656442901234568
+        },
+        {
+          "different_pixels": 38772,
+          "different_bytes": 39739,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.019164255401234568
+        },
+        {
+          "different_pixels": 24717,
+          "different_bytes": 25323,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.012212094907407408
+        },
+        {
+          "different_pixels": 22654,
+          "different_bytes": 23159,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.011168499228395062
+        },
+        {
+          "different_pixels": 20504,
+          "different_bytes": 20928,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.010092592592592592
+        },
+        {
+          "different_pixels": 19856,
+          "different_bytes": 20159,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.009721739969135803
+        },
+        {
+          "different_pixels": 17442,
+          "different_bytes": 17616,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.00849537037037037
+        },
+        {
+          "different_pixels": 19822,
+          "different_bytes": 20092,
+          "over_one": 0,
+          "max_error": 1,
+          "mean_error": 0.00968942901234568
+        }
+      ],
+      "probe": {
+        "different_pixels": 17732,
+        "different_bytes": 18010,
+        "over_one": 0,
+        "max_error": 1,
+        "mean_error": 0.008685378086419754
+      }
+    }
+  ],
+  "won": false
+}
