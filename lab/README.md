@@ -30,6 +30,16 @@ flowchart TD
 Researcher начинает каждый раунд с чистым контекстом. Общение прямое. Один GPU. Один замер за раз.
 Каждый агент завершает свой этап коммитом. [Правила](AGENTS.md).
 
+## 08 · Обратный порядок блоков PReLU
+
+[Отбор](research-08.md) · [Журнал](events/08/) · [Замеры](results/08/)
+
+Проверить сохранённую пару. Ожидается STOP.
+
+```sh
+.venv/bin/python lab/check.py . --results lab/results/08 --method h9 --through 1
+```
+
 ## 07 · Обратная нумерация строк PReLU
 
 [Отбор](research-07.md) · [Журнал](events/07/) · [Замеры](results/07/) · [Короткий старт](START.md)
@@ -38,6 +48,16 @@ Researcher начинает каждый раунд с чистым контек
 
 ```sh
 .venv/bin/python lab/check.py . --results lab/results/07 --method h8
+```
+
+## 08 · Обратный порядок блоков PReLU
+
+[Отбор](research-08.md) · [Журнал](events/08/) · [Замеры](results/08/)
+
+Проверить сохранённую пару. Ожидается STOP.
+
+```sh
+.venv/bin/python lab/check.py . --results lab/results/08 --method h9 --through 1
 ```
 
 ## 07 · Обратная нумерация строк PReLU
