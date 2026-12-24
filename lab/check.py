@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 
-_EARLY_STOP = ('h5', 'h6', 'h7', 'h8', 'h9', 'h10')
+_EARLY_STOP = ('h5', 'h6', 'h7', 'h8', 'h9', 'h10', 'h11')
 
 
 def main():
@@ -45,7 +45,7 @@ def main():
 
     def pair(directory, reverse):
         method = args.method
-        baseline = {'gpu': 'esr', 'h9': 'h8', 'h10': 'h8'}.get(method, 'gpu')
+        baseline = {'gpu': 'esr', 'h9': 'h8', 'h10': 'h8', 'h11': 'h8'}.get(method, 'gpu')
         if reverse:
             report = json.loads((directory / f'verify-{method}.json').read_text())
             candidate, reference = report['runs']
