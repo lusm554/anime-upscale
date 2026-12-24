@@ -10,3 +10,9 @@
 - Compare decoded frame count, dimensions and audio tracks on short samples.
   Inspect fine lines and textures before replacing comparison frames.
 - Keep source video, checkpoints, credentials and machine paths out of Git.
+
+## Итерации агентов
+
+- Markdown и общение — caveman. Кратко. Факты, цифры, следующий ход.
+- Исследования — [lab/AGENTS.md](lab/AGENTS.md). События писать по ходу.
+- Каждый агент сам коммитит свои файлы по завершении этапа. Передаёт SHA.

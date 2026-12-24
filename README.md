@@ -1,5 +1,7 @@
 # Anime upscale · 480p → 720p
 
+[Лаборатория агентов](lab/README.md) · [Результаты пилота](lab/STATE.md)
+
 **[Смотреть видео 480p и 720p](https://lusm554.github.io/anime-upscale/#video)** · [10 стоп-кадров](https://lusm554.github.io/anime-upscale/#frames)
 
 02:40–03:12 · 32 секунды. Озвучка 2×2. Без субтитров. Жми «Смотреть». Тяни линию.
