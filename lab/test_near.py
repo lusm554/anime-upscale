@@ -31,6 +31,19 @@ class NearTest(unittest.TestCase):
         candidate['probe']['max_error'] = 2
         self.assertFalse(near.won(self.runs))
 
+    def test_new_leader_and_reverse_order(self):
+        methods = ('h13', 'h14')
+        for run, name in zip(self.runs, methods, strict=True):
+            run['method'] = name
+        self.assertEqual(near.order(2, methods), ('h14', 'h13'))
+        self.assertTrue(near.won(self.runs[::-1], methods))
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / 'pair-1.json').write_text(json.dumps(dict(runs=self.runs)))
+            near.check_history(directory, 2, methods)
+            with self.assertRaisesRegex(ValueError, 'Invalid'):
+                near.check_history(directory, 2)
+
     def test_pair_history(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -54,7 +67,8 @@ class NearTest(unittest.TestCase):
 
     def test_compare_to_original_not_leader(self):
         with tempfile.TemporaryDirectory() as temp:
-            args = mock.Mock(directory=Path(temp), repo=Path(temp), number=1)
+            args = mock.Mock(directory=Path(temp), repo=Path(temp), number=1,
+                             methods=('h12', 'h13'))
             original = np.zeros((1, 1, 3), dtype=np.uint8)
             exact = mock.Mock()
             exact.build.return_value.return_value = original

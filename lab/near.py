@@ -12,26 +12,31 @@ import quality
 import verify
 
 
-def order(number):
+_DEFAULT_METHODS = ('h12', 'h13')
+
+
+def order(number, methods=_DEFAULT_METHODS):
     """Return the two methods for AB BA BA AB."""
-    return ('h12', 'h13') if number in (1, 4) else ('h13', 'h12')
+    return methods if number in (1, 4) else methods[::-1]
 
 
-def won(runs):
+def won(runs, methods=_DEFAULT_METHODS):
     """Require both methods within tolerance and a strictly faster candidate."""
     times = {run['method']: run['mean_ms'] for run in runs}
-    return (times['h13'] < times['h12']
+    baseline, trial = methods
+    return (times[trial] < times[baseline]
             and all(frame['max_error'] <= 1 for run in runs
                     for frame in [*run['frames'], run['probe']]))
 
 
-def check_history(directory, number):
+def check_history(directory, number, methods=_DEFAULT_METHODS):
     """Reject skipped or failed pairs. Return first pair for stability checks."""
     first = {}
     for index in range(1, number):
         path = directory / f'pair-{index}.json'
         runs = json.loads(path.read_text())['runs']
-        if tuple(run['method'] for run in runs) != order(index) or not won(runs):
+        if (tuple(run['method'] for run in runs) != order(index, methods)
+                or not won(runs, methods)):
             raise ValueError(f'Invalid or lost pair {index}')
         for run in runs:
             _check_stability(first.setdefault(run['method'], run), run)
@@ -51,12 +56,12 @@ def _rgb(path):
 
 def measure(args):
     """Compare both runs to PNGs and one changed input to Exact H8."""
-    first = check_history(args.directory, args.number)
+    first = check_history(args.directory, args.number, args.methods)
     runs = []
     probes = []
     frames = args.repo / 'frames'
     references = [_rgb(frames / f'ai-{i:02}.png') for i in range(1, 11)]
-    for method in order(args.number):
+    for method in order(args.number, args.methods):
         stats, outputs = verify._fresh_run(args, method)
         print(method, stats['mean_ms'], stats['p95_ms'], flush=True)
         if first:
@@ -84,13 +89,18 @@ def main():
     parser.add_argument('weights', type=Path)
     parser.add_argument('directory', type=Path)
     parser.add_argument('number', type=int, choices=range(1, 5))
-    parser.set_defaults(method='h13')
+    parser.add_argument('--methods', nargs=2, metavar=('BASE', 'TRIAL'),
+                        default=_DEFAULT_METHODS)
     args = parser.parse_args()
+    args.methods = tuple(args.methods)
+    if args.methods[0] == args.methods[1]:
+        parser.error('Choose distinct methods')
+    args.method = args.methods[1]
     path = args.directory / f'pair-{args.number}.json'
     if path.exists():
         parser.error(f'{path} already exists')
     runs = measure(args)
-    passed = won(runs)
+    passed = won(runs, args.methods)
     path.parent.mkdir(exist_ok=True, parents=True)
     with path.open('x') as stream:
         json.dump(dict(runs=runs, won=passed), stream, indent=2)

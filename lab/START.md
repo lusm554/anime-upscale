@@ -1,5 +1,7 @@
 # Быстрый старт
 
+Раунд 13 · Near-lossless. Ускорить H13. Кандидат H14. AB BA BA AB. Максимум 1 против исходных ai-*.png.
+
 Из корня. Правила — lab/AGENTS.md. Метрика — lab/TASK.md. Текущий раунд — lab/events/NN/. Кратко, caveman.
 M5 Pro. AnimeVideo v3. Один RGB8 640×480 → 960×720 на CPU. Минимум среднего мс. По 10 PNG максимум ошибки канала. Exact 0, Near-lossless 1. Без очереди и кэша.
 Exact H8 = h8 в lab/candidate.py, 18,92 мс. Metal PReLU по 4 канала, строки 479 → 0. 18 Conv + 17 PReLU, FP16 MPS. Сборка и Lanczos в Metal. Сеть ≈94% с барьерами.
