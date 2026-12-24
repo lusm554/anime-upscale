@@ -1,4 +1,4 @@
-"""Check H6 and H7 against both H2 and the frame 4 RGB reference."""
+"""Check PReLU candidates against H2 and the frame 4 RGB reference."""
 
 import os
 from pathlib import Path
@@ -16,6 +16,10 @@ class FrameFourTest(unittest.TestCase):
 
     def test_h7(self):
         self._check_frame('h7')
+
+    def test_h8(self):
+        """Check that reversing rows preserves RGB bytes."""
+        self._check_frame('h8')
 
     def _check_frame(self, method):
         import torch
