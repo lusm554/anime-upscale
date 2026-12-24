@@ -34,8 +34,9 @@ class TensorFrameTest(unittest.TestCase):
                 body[0].bias[channel] = 0.25
                 for layer in range(1, 17):
                     conv = body[2 * layer]
-                    source = (channel + layer) % 64
-                    conv.weight[channel, source, 1, 1] = 1
+                    # Keep the vertical direction across all sixteen layers.
+                    source = (channel + 3 * layer) % 63 if channel < 63 else 63
+                    conv.weight[channel, source, channel % 3, 1] = 1
                     if layer == 4:
                         row, column = divmod(channel % 9, 3)
                         conv.weight[channel, (source + 1) % 64, row, column] = 0.5
@@ -52,7 +53,7 @@ class TensorFrameTest(unittest.TestCase):
         rgb = np.random.default_rng(17).integers(0, 2, (480, 640, 3), dtype=np.uint8)
         rgb *= 255
         expected = baseline(rgb)
-        for method in ('h17', 'h18'):
+        for method in ('h17', 'h18', 'h19c'):
             with self.subTest(method=method):
                 actual = h12.build_frame(body, shader, horizontal, vertical, tensor_body=method)
                 probe = rgb.copy()
@@ -60,6 +61,11 @@ class TensorFrameTest(unittest.TestCase):
                 if method == 'h18':
                     # Change only the two columns on either side of the phase/contiguous seam.
                     probe[:, 575:577] ^= 255
+                elif method == 'h19c':
+                    # Cover each staggered seam and both image borders.
+                    for boundary in range(60, 480, 60):
+                        probe[boundary - 17:boundary + 2] ^= 255
+                    probe[[0, -1]] ^= 255
                 else:
                     probe ^= 255
                 changed = baseline(probe)

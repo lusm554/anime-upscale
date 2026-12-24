@@ -56,8 +56,14 @@ kernel void tensor_convolution(device half* source,
                                device half* weights,
                                device half* affine,
                                device half* destination,
+#ifdef TENSOR_ROW_OFFSET
+                               constant uint& first_row [[buffer(4)]],
+#endif
                                uint2 group [[threadgroup_position_in_grid]],
                                uint simdgroup [[simdgroup_index_in_threadgroup]]) {
+#ifdef TENSOR_ROW_OFFSET
+    group.y += first_row;
+#endif
     tensor_convolution_contiguous(source, weights, affine, destination, group, simdgroup);
 }
 #endif
