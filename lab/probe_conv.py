@@ -1,5 +1,6 @@
 """Check FP16 convolution variants against H2 on the grid frame."""
 
+import argparse
 import json
 from pathlib import Path
 import sys
@@ -20,7 +21,7 @@ def _diff(a, b):
 
 
 @torch.inference_mode()
-def main(weights: Path):
+def main(weights: Path, path: Path):
     """Probe each bias on baseline activations, then pad the first convolution."""
     torch.set_num_threads(2)
     rgb = np.array(Image.open(ROOT / 'frames/480-04.png').convert('RGB'))
@@ -28,14 +29,26 @@ def main(weights: Path):
     with mock.patch.object(candidate, 'load_model', return_value=model):
         run = candidate.build(weights, 'gpu')
     reference = run(rgb)
+
+    def split_bias(conv, inputs, unused_output):
+        raw = fn.conv2d(inputs[0], conv.weight, padding=1)
+        return raw + conv.bias.view(1, 64, 1, 1)
+
     x = torch.from_numpy(rgb).to('mps', dtype=torch.float16).permute(2, 0, 1)[None] / 255
     bias_diff = []
     for i in range(0, 34, 2):
         conv = model[i]
         baseline = conv(x)
-        separate = fn.conv2d(x, conv.weight, padding=1) + conv.bias.view(1, 64, 1, 1)
+        separate = split_bias(conv, (x,), baseline)
         bias_diff.append(_diff(baseline, separate))
         x = model[i + 1](baseline)
+
+    handles = [model[i].register_forward_hook(split_bias) for i in range(0, 34, 2)]
+    try:
+        bias_rgb = int(np.count_nonzero(run(rgb) != reference))
+    finally:
+        for handle in handles:
+            handle.remove()
 
     padding = {}
     for channels in (4, 8, 16):
@@ -54,12 +67,16 @@ def main(weights: Path):
         finally:
             handle.remove()
     result = dict(frame=4, torch=torch.__version__, separate_bias_diff=bias_diff,
-                  padded_channels=padding)
-    path = ROOT / 'lab/results/03/probe.json'
+                  separate_bias_rgb_bytes=bias_rgb, padded_channels=padding)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(result, indent=2) + '\n')
+    with path.open('x') as stream:
+        stream.write(json.dumps(result, indent=2) + '\n')
     print(result)
 
 
 if __name__ == '__main__':
-    main(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('weights', type=Path)
+    parser.add_argument('output', type=Path)
+    args = parser.parse_args()
+    main(args.weights, args.output)
