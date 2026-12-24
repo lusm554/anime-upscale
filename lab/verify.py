@@ -12,7 +12,12 @@ import time
 import numpy as np
 from PIL import Image
 
-_BASELINES = {'metal': 'esr', 'gpu': 'esr', 'h3': 'gpu'}
+_CASES = {
+    'metal': ('esr', 'results'),
+    'gpu': ('esr', 'results'),
+    'h3': ('gpu', 'results/02'),
+    'h4': ('gpu', 'results/03'),
+}
 
 
 def _check_frame(frame, shape):
@@ -21,7 +26,15 @@ def _check_frame(frame, shape):
         raise ValueError(f'Expected a uint8 NumPy array of shape {shape}')
 
 
-def _measure(repo, weights, method):
+def _change_input(rgb, check_seams):
+    rgb[180:212, 310:342] ^= 255
+    if check_seams:
+        # H4 divides the input into three 160-row strips.
+        for seam in (160, 320):
+            rgb[seam - 16:seam + 16] ^= 255
+
+
+def _measure(repo, weights, method, check_seams):
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(repo.resolve()))
     if method == 'esr':
@@ -41,6 +54,7 @@ def _measure(repo, weights, method):
     # Keep snapshots independent of any reusable output memory.
     snapshots = []
     samples = []
+    started_ns = time.time_ns()
     for iteration in range(6):
         for i, frame in enumerate(frames):
             rgb = frame.copy()
@@ -56,13 +70,14 @@ def _measure(repo, weights, method):
                 if not np.array_equal(output, snapshots[i]):
                     raise ValueError(f'{method} changed output {i + 1} on pass {iteration}')
                 samples.append(elapsed / 1e6)
+    ended_ns = time.time_ns()
 
     # Reuse a single address for A, changed A and A again, outside timing.
     rgb = frames[0].copy()
     for changed in (False, True, False):
         rgb[:] = frames[0]
         if changed:
-            rgb[180:212, 310:342] ^= 255
+            _change_input(rgb, check_seams)
         output = run(rgb)
         _check_frame(output, (720, 960, 3))
         if np.array_equal(output, snapshots[0]) == changed:
@@ -70,7 +85,8 @@ def _measure(repo, weights, method):
         if changed:
             snapshots.append(output.copy())
 
-    stats = dict(method=method, ms=samples, mean_ms=float(np.mean(samples)),
+    stats = dict(method=method, started_ns=started_ns, ended_ns=ended_ns,
+                 ms=samples, mean_ms=float(np.mean(samples)),
                  p95_ms=float(np.percentile(samples, 95)),
                  sha256=[hashlib.sha256(x.tobytes()).hexdigest() for x in snapshots[:10]],
                  probe_sha256=hashlib.sha256(snapshots[-1].tobytes()).hexdigest())
@@ -80,7 +96,8 @@ def _measure(repo, weights, method):
 def _fresh_run(args, method):
     with futures.ProcessPoolExecutor(
             max_workers=1, mp_context=multiprocessing.get_context('spawn')) as pool:
-        return pool.submit(_measure, args.repo, args.weights, method).result()
+        return pool.submit(_measure, args.repo, args.weights, method,
+                           args.method == 'h4').result()
 
 
 def _compare(actual, expected):
@@ -94,12 +111,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('repo', type=Path)
     parser.add_argument('weights', type=Path)
-    parser.add_argument('method', choices=_BASELINES)
+    parser.add_argument('method', choices=_CASES)
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
-    control = _BASELINES[args.method]
-    directory = Path('results/02') if control == 'gpu' else Path('results')
-    path = args.output or directory / f'verify-{args.method}.json'
+    control, directory = _CASES[args.method]
+    path = args.output or Path(directory) / f'verify-{args.method}.json'
 
     trial, actual = _fresh_run(args, args.method)
     baseline, expected = _fresh_run(args, control)

@@ -14,8 +14,19 @@ import verify
 
 class VerifyTest(unittest.TestCase):
 
+    def test_strip_probe_keeps_original_patch_and_crosses_both_edges(self):
+        frame = np.zeros((480, 640, 3), dtype=np.uint8)
+        verify._change_input(frame, False)
+        self.assertEqual(np.count_nonzero(frame), 32 * 32 * 3)
+        verify._change_input(frame, True)
+        expected = np.zeros_like(frame)
+        expected[144:176] = 255
+        expected[304:336] = 255
+        np.testing.assert_array_equal(frame, expected)
+
     def test_reverse_order_and_changed_probe(self):
-        for method, base in [('metal', 'esr'), ('gpu', 'esr'), ('h3', 'gpu')]:
+        for method, base in [('metal', 'esr'), ('gpu', 'esr'),
+                             ('h3', 'gpu'), ('h4', 'gpu')]:
             with self.subTest(method=method), tempfile.TemporaryDirectory() as tmp:
                 path = Path(tmp) / 'report.json'
                 argv = ['verify.py', '.', '.', method, '--output', str(path)]
