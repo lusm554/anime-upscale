@@ -11,17 +11,24 @@ inline void tensor_convolution_contiguous(device half* source,
     constexpr int channels = 64;
     constexpr int padded_width = 642;
     constexpr int tile = 32;
+#ifdef WIDE_TENSOR_TILE
+    constexpr int output_tile = channels;
+#else
+    constexpr int output_tile = tile;
+#endif
+    constexpr int channel_tiles = channels / output_tile;
+    constexpr int columns_per_group = 4 * tile / channel_tiles;
     constexpr auto descriptor = matmul2d_descriptor(
-        tile, tile, channels, false, false, false,
+        tile, output_tile, channels, false, false, false,
         matmul2d_descriptor::mode::multiply_accumulate);
     matmul2d<descriptor, execution_simdgroup> multiply;
-    const int x = channels * group.x + tile * (simdgroup / 2);
-    const int output_channel = tile * (simdgroup % 2);
+    const int x = columns_per_group * group.x + tile * (simdgroup / channel_tiles);
+    const int output_channel = output_tile * (simdgroup % channel_tiles);
     const int top_left = (group.y * padded_width + x) * channels;
     constexpr auto strides = array<int, 2>{1, channels};
     using SourceExtent = extents<int, channels, tile>;
-    using WeightExtent = extents<int, tile, channels>;
-    using TileExtent = extents<int, tile, tile>;
+    using WeightExtent = extents<int, output_tile, channels>;
+    using TileExtent = extents<int, output_tile, tile>;
     using Source = decltype(tensor(source, SourceExtent{}, strides));
     using Weight = decltype(tensor(weights, WeightExtent{}, strides));
 

@@ -119,11 +119,16 @@ def build_frame(body: torch.nn.Sequential, shader: str,
         shader = '#define WINDOW_INPUT\n' + shader + _NORMALIZE_WINDOWS
     else:
         shader += _NORMALIZE
+    tensor_group_width = 0
     if tensor_body:
+        tensor_group_width = 64
         shader += Path(__file__).with_name('h17.metal').read_text(encoding='utf-8')
         if tensor_body == 'h18':
             shader = '#define PHASE_X\n' + shader
             shader += Path(__file__).with_name('h18.metal').read_text(encoding='utf-8')
+        elif tensor_body == 'h20a':
+            shader = '#define WIDE_TENSOR_TILE\n' + shader
+            tensor_group_width = 128
     return bridge.Frame(weights, biases, slopes, shader,
                         levels.view(np.uint16), horizontal, vertical,
-                        fused_horizontal, window_input, bool(tensor_body)).run
+                        fused_horizontal, window_input, tensor_group_width).run

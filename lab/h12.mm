@@ -224,7 +224,9 @@ class TensorBody {
  public:
   TensorBody(id<MTLDevice> device, id<MTLCommandQueue> queue, id<MTLLibrary> library,
              NSUInteger feature_bytes, const std::vector<at::Tensor>& weights,
-             const std::vector<at::Tensor>& biases, const std::vector<at::Tensor>& slopes) {
+             const std::vector<at::Tensor>& biases, const std::vector<at::Tensor>& slopes,
+             NSUInteger group_width)
+      : groups_per_row_(kInputWidth / group_width) {
     auto pipeline = CompileKernel(device, library, @"tensor_convolution");
     TORCH_CHECK(pipeline.threadExecutionWidth == 32 &&
                     pipeline.maxTotalThreadsPerThreadgroup >= kTensorGroupThreads,
@@ -273,7 +275,7 @@ class TensorBody {
     for (NSUInteger layer = 0; layer < kConvolutions - 2; ++layer) {
       Bind(encoder, pipeline_,
            {source, parameters_[2 * layer], parameters_[2 * layer + 1], destination});
-      [encoder dispatchThreadgroups:MTLSizeMake(kInputWidth / 64, kInputHeight, 1)
+      [encoder dispatchThreadgroups:MTLSizeMake(groups_per_row_, kInputHeight, 1)
               threadsPerThreadgroup:MTLSizeMake(kTensorGroupThreads, 1, 1)];
       [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
       std::swap(source, destination);
@@ -281,6 +283,7 @@ class TensorBody {
   }
 
  private:
+  const NSUInteger groups_per_row_;
   id<MTLComputePipelineState> pipeline_;
   id<MTLBuffer> scratch_;
   NSArray<id<MTLBuffer>>* parameters_;
@@ -294,9 +297,9 @@ class Frame {
         const py::array_t<uint16_t, py::array::c_style>& levels,
         const py::array_t<int32_t, py::array::c_style>& horizontal,
         const py::array_t<int32_t, py::array::c_style>& vertical, bool fused_horizontal,
-        bool window_input, bool tensor_body)
+        bool window_input, NSUInteger tensor_group_width)
       : graph_(weights, biases, slopes, true, window_input,
-               tensor_body ? GraphSegment::kFirst : GraphSegment::kFull),
+               tensor_group_width ? GraphSegment::kFirst : GraphSegment::kFull),
         fused_horizontal_(fused_horizontal),
         normalize_threads_(window_input ? kInputPixels : kInputBytes) {
     @autoreleasepool {
@@ -305,7 +308,7 @@ class Frame {
       TORCH_CHECK(queue, "H14 could not create its Metal command queue");
       NSError* error = nil;
       MTLCompileOptions* options = nil;
-      if (tensor_body) {
+      if (tensor_group_width) {
         options = [[[MTLCompileOptions alloc] init] autorelease];
         options.languageVersion = MTLLanguageVersion4_0;
       }
@@ -345,12 +348,12 @@ class Frame {
                                                          shape:graph_.InputShape()
                                                       dataType:MPSDataTypeFloat16] autorelease];
       id<MTLBuffer> first_output = residual;
-      if (tensor_body) {
+      if (tensor_group_width) {
         Graph last_graph(weights, biases, slopes, true, false, GraphSegment::kLast);
         const auto feature_bytes = ElementCount(graph_.OutputShape()) * sizeof(at::Half);
         auto padded = Allocate(device, feature_bytes, MTLResourceStorageModePrivate);
         tensor_body_ = std::make_unique<TensorBody>(
-            device, queue, library, feature_bytes, weights, biases, slopes);
+            device, queue, library, feature_bytes, weights, biases, slopes, tensor_group_width);
         auto last_executable = last_graph.Compile(device);
         TORCH_CHECK(last_executable, "H17 final graph compilation failed");
         auto last_input = [[[MPSGraphTensorData alloc] initWithMTLBuffer:padded
@@ -488,7 +491,7 @@ PYBIND11_MODULE(_anime_h12, module) {
                           std::vector<at::Tensor>, const std::string&,
                           const py::array_t<uint16_t, py::array::c_style>&,
                           const py::array_t<int32_t, py::array::c_style>&,
-                          const py::array_t<int32_t, py::array::c_style>&, bool, bool, bool>())
+                          const py::array_t<int32_t, py::array::c_style>&, bool, bool, NSUInteger>())
       .def("run", &Frame::Run);
   py::class_<StageProfile>(module, "StageProfile")
       .def(py::init<Frame&, std::vector<at::Tensor>, std::vector<at::Tensor>,
