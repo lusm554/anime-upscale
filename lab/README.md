@@ -2,19 +2,19 @@
 
 Цель — меньше мс на кадр. RGB сохранить. [Задача](TASK.md) · [Память](STATE.md) · [Гипотезы](research.md) · [Журнал 01](events/01/retro.jsonl).
 
-## Архитектура · отбор с 04, режимы с 05
+## Архитектура · отбор с 04, режимы с 07
 
 ```mermaid
 flowchart TD
-    C["Coordinator · high"] -->|цель и база| R["Researcher · high"]
+    C["Coordinator · Astra 6.3 high"] -->|цель и база| R["Researcher · Astra 6.3 high"]
     S["STATE.md + история замеров"] --> R
     R --> F["Сравнить 5 идей"]
-    F -->|одна идея| E["Engineer · medium"]
+    F -->|одна идея| E["Engineer · GPT-6.2 Sol medium"]
     F -->|четыре в архив| H["research-NN.md"]
     E --> T["Проба RGB и первая пара · trial.py"]
     T -->|провал| D["Стоп"]
     D --> C
-    T -->|точно и быстрее| V["Verifier · medium"]
+    T -->|точно и быстрее| V["Verifier · GPT-6.2 Sol medium"]
     V --> W["verify.py"]
     T --> J["results/*.json"]
     W --> J
@@ -27,7 +27,7 @@ flowchart TD
     R & E & V & C --> L["events/*.jsonl + Git"]
 ```
 
-Astra 6.3. Общение прямое. Один GPU. Один замер за раз.
+Researcher начинает каждый раунд с чистым контекстом. Общение прямое. Один GPU. Один замер за раз.
 Каждый агент завершает свой этап коммитом. [Правила](AGENTS.md).
 
 ## 06 · Неблокирующий ввод на H3

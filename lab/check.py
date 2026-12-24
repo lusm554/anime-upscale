@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 
-_EARLY_STOP = ('h5', 'h6', 'h7')
+_EARLY_STOP = ('h5', 'h6', 'h7', 'h8')
 
 
 def main():
