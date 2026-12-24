@@ -10,15 +10,19 @@ namespace {
 
 constexpr int kConvolutions = 18;
 
-MPSGraphTensorData* TensorData(const at::Tensor& tensor, MPSShape* shape,
-                              c10::MemoryFormat layout = c10::MemoryFormat::Contiguous) {
+int64_t ElementCount(MPSShape* shape) {
   int64_t elements = 1;
   for (NSNumber* size in shape) {
     elements *= size.longLongValue;
   }
+  return elements;
+}
+
+MPSGraphTensorData* TensorData(const at::Tensor& tensor, MPSShape* shape,
+                              c10::MemoryFormat layout = c10::MemoryFormat::Contiguous) {
   TORCH_CHECK(tensor.is_mps() && tensor.scalar_type() == at::kHalf &&
                   tensor.is_contiguous(layout) && tensor.storage_offset() == 0 &&
-                  tensor.numel() == elements,
+                  tensor.numel() == ElementCount(shape),
               "H12 requires packed FP16 MPS tensors with zero storage offset");
   return [[[MPSGraphTensorData alloc]
       initWithMTLBuffer:at::native::mps::getMTLBufferStorage(tensor)
@@ -29,11 +33,9 @@ MPSGraphTensorData* TensorData(const at::Tensor& tensor, MPSShape* shape,
 class Graph {
  public:
   Graph(std::vector<at::Tensor> weights, std::vector<at::Tensor> biases,
-        std::vector<at::Tensor> slopes)
-      : weights_(std::move(weights)), biases_(std::move(biases)),
-        slopes_(std::move(slopes)) {
-    TORCH_CHECK(weights_.size() == kConvolutions && biases_.size() == kConvolutions &&
-                    slopes_.size() == kConvolutions - 1,
+        std::vector<at::Tensor> slopes, bool constant_parameters) {
+    TORCH_CHECK(weights.size() == kConvolutions && biases.size() == kConvolutions &&
+                    slopes.size() == kConvolutions - 1,
                 "H12 requires 18 convolutions and 17 PReLUs");
     @autoreleasepool {
       graph_ = [[[MPSGraph alloc] init] autorelease];
@@ -52,19 +54,13 @@ class Graph {
         int out_channels = layer == kConvolutions - 1 ? 48 : 64;
         MPSShape* weight_shape = @[@(out_channels), @(in_channels), @3, @3];
         MPSShape* channel_shape = @[@1, @1, @1, @(out_channels)];
-        auto weight = [graph_ placeholderWithShape:weight_shape
-                                         dataType:MPSDataTypeFloat16 name:nil];
-        auto bias = [graph_ placeholderWithShape:channel_shape
-                                       dataType:MPSDataTypeFloat16 name:nil];
-        parameters[weight] = TensorData(weights_[layer], weight_shape);
-        parameters[bias] = TensorData(biases_[layer], channel_shape);
+        auto weight = AddParameter(weights[layer], weight_shape, parameters, constant_parameters);
+        auto bias = AddParameter(biases[layer], channel_shape, parameters, constant_parameters);
         current = [graph_ convolution2DWithSourceTensor:current weightsTensor:weight
                                              descriptor:descriptor name:nil];
         current = [graph_ additionWithPrimaryTensor:current secondaryTensor:bias name:nil];
         if (layer < kConvolutions - 1) {
-          auto slope = [graph_ placeholderWithShape:channel_shape
-                                           dataType:MPSDataTypeFloat16 name:nil];
-          parameters[slope] = TensorData(slopes_[layer], channel_shape);
+          auto slope = AddParameter(slopes[layer], channel_shape, parameters, constant_parameters);
           current = [graph_ leakyReLUWithTensor:current alphaTensor:slope name:nil];
         }
       }
@@ -73,6 +69,11 @@ class Graph {
       [input_ retain];
       [current retain];
       output_ = current;
+    }
+    if (!constant_parameters) {
+      weights_ = std::move(weights);
+      biases_ = std::move(biases);
+      slopes_ = std::move(slopes);
     }
   }
 
@@ -99,6 +100,21 @@ class Graph {
   }
 
  private:
+  MPSGraphTensor* AddParameter(const at::Tensor& tensor, MPSShape* shape,
+                               NSMutableDictionary* parameters, bool constant_parameters) {
+    if (constant_parameters) {
+      TORCH_CHECK(tensor.device().is_cpu() && tensor.scalar_type() == at::kHalf &&
+                      tensor.is_contiguous() && tensor.numel() == ElementCount(shape),
+                  "H13 requires packed FP16 CPU parameters");
+      NSData* data = [NSData dataWithBytes:tensor.const_data_ptr<at::Half>()
+                                     length:tensor.numel() * sizeof(at::Half)];
+      return [graph_ constantWithData:data shape:shape dataType:MPSDataTypeFloat16];
+    }
+    auto parameter = [graph_ placeholderWithShape:shape dataType:MPSDataTypeFloat16 name:nil];
+    parameters[parameter] = TensorData(tensor, shape);
+    return parameter;
+  }
+
   // Keep the underlying PyTorch allocations alive while tensor data wraps them.
   std::vector<at::Tensor> weights_;
   std::vector<at::Tensor> biases_;
@@ -114,6 +130,6 @@ class Graph {
 PYBIND11_MODULE(_anime_h12, module) {
   pybind11::class_<Graph>(module, "Graph")
       .def(pybind11::init<std::vector<at::Tensor>, std::vector<at::Tensor>,
-                          std::vector<at::Tensor>>())
+                          std::vector<at::Tensor>, bool>())
       .def("run", &Graph::Run);
 }

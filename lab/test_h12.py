@@ -1,4 +1,4 @@
-"""Verify the H12 graph with exactly representable FP16 inputs and weights."""
+"""Verify both MPSGraph parameter modes with exact FP16 inputs and weights."""
 
 import os
 import unittest
@@ -12,9 +12,11 @@ class GraphTest(unittest.TestCase):
         if not torch.backends.mps.is_available():
             self.skipTest('Requires MPS')
         with torch.inference_mode():
-            self._check_graph()
+            for constant_parameters in (False, True):
+                with self.subTest(constant_parameters=constant_parameters):
+                    self._check_graph(constant_parameters)
 
-    def _check_graph(self):
+    def _check_graph(self, constant_parameters):
         import torch
         from torch import nn
 
@@ -41,7 +43,7 @@ class GraphTest(unittest.TestCase):
         body[-1].weight[47, 0, 1, 1] = 1
         body[-1].weight[3, 1, 1, 1] = 1
         body[-1].bias[3] = 0.125
-        run = h12.build_body(body.to('mps'))
+        run = h12.build_body(body.to('mps'), constant_parameters=constant_parameters)
 
         source = torch.empty((1, 3, 480, 640), dtype=torch.float16, device='mps',
                              memory_format=torch.channels_last).zero_()

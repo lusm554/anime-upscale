@@ -151,7 +151,7 @@ def _check_layout(tensor: torch.Tensor, channels: int) -> None:
 def build(weights: Path, method: str):
     """Build a synchronous RGB8 to 960x720 RGB8 predictor for one frame."""
     if method not in ('metal', 'gpu', 'h3', 'h4', 'h6', 'h7', 'h8', 'h9', 'h10',
-                      'h11', 'h12'):
+                      'h11', 'h12', 'h13'):
         raise ValueError(f'Unsupported method {method!r}')
     torch.set_num_threads(2)
     model = load_model(weights / 'anime.pth').to('mps', dtype=torch.float16)
@@ -175,9 +175,9 @@ def build(weights: Path, method: str):
         )
     if method == 'h4':
         body = _striped_body(body)
-    if method == 'h12':
+    if method in ('h12', 'h13'):
         from lab import h12
-        body = h12.build_body(body)
+        body = h12.build_body(body, constant_parameters=method == 'h13')
     if use_gpu:
         horizontal = torch.from_numpy(_table(2560, 960)).to('mps')
         vertical = torch.from_numpy(_table(1920, 720)).to('mps')

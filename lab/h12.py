@@ -36,13 +36,17 @@ def _load_bridge():
 
 
 @torch.inference_mode()
-def build_body(body: torch.nn.Sequential):
+def build_body(body: torch.nn.Sequential, *, constant_parameters: bool = False):
     """Build the 18-convolution graph with persistent FP16 parameters."""
     bridge = _load_bridge()
     weights = [conv.weight.contiguous() for conv in body[::2]]
     biases = [conv.bias for conv in body[::2]]
     slopes = [activation.weight for activation in body[1::2]]
-    graph = bridge.Graph(weights, biases, slopes)
+    if constant_parameters:
+        weights = [weight.cpu() for weight in weights]
+        biases = [bias.cpu() for bias in biases]
+        slopes = [slope.cpu() for slope in slopes]
+    graph = bridge.Graph(weights, biases, slopes, constant_parameters)
 
     def run(x: torch.Tensor) -> torch.Tensor:
         output = torch.empty((1, 48, 480, 640), dtype=x.dtype, device=x.device,
