@@ -20,6 +20,7 @@ _CASES = {
     'h6': ('gpu', 'results/05'),
     'h8': ('gpu', 'results/07'),
     'h10': ('h8', 'results/09'),
+    'h11': ('h8', 'results/10'),
 }
 
 
