@@ -1,0 +1,17 @@
+{
+  "frame": 4,
+  "torch": "2.16.0",
+  "width": 960,
+  "height": 720,
+  "sha256": {
+    "h16": "239c160896046523743987a009e33c12c83b1f8fcb110fde704df7fcca1bb403",
+    "png": "3d59439360de8609f78587d2bbbd1ba9b812e7d63498a737bea351cc46018fa0"
+  },
+  "h16_vs_png": {
+    "different_pixels": 38621,
+    "different_bytes": 39530,
+    "over_one": 0,
+    "max_error": 1,
+    "mean_error": 0.01906346450617284
+  }
+}

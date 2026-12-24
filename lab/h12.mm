@@ -44,34 +44,44 @@ MPSGraphTensorData* TensorData(const at::Tensor& tensor, MPSShape* shape,
                dataType:MPSDataTypeFloat16] autorelease];
 }
 
+MPSGraphConvolution2DOpDescriptor* ConvolutionDescriptor(int padding) {
+  return [MPSGraphConvolution2DOpDescriptor
+      descriptorWithStrideInX:1 strideInY:1 dilationRateInX:1 dilationRateInY:1
+                       groups:1 paddingLeft:padding paddingRight:padding
+                    paddingTop:padding paddingBottom:padding
+                 paddingStyle:MPSGraphPaddingStyleExplicit
+                   dataLayout:MPSGraphTensorNamedDataLayoutNHWC
+                weightsLayout:MPSGraphTensorNamedDataLayoutOIHW];
+}
+
 class Graph {
  public:
   Graph(std::vector<at::Tensor> weights, std::vector<at::Tensor> biases,
-        std::vector<at::Tensor> slopes, bool constant_parameters) {
+        std::vector<at::Tensor> slopes, bool constant_parameters, bool window_input = false) {
     TORCH_CHECK(weights.size() == kConvolutions && biases.size() == kConvolutions &&
                     slopes.size() == kConvolutions - 1,
                 "H12 requires 18 convolutions and 17 PReLUs");
     @autoreleasepool {
       graph_ = [[[MPSGraph alloc] init] autorelease];
-      input_ = [graph_ placeholderWithShape:@[@1, @480, @640, @3]
+      int input_channels = window_input ? 32 : 3;
+      input_ = [graph_ placeholderWithShape:@[@1, @480, @640, @(input_channels)]
                                   dataType:MPSDataTypeFloat16 name:nil];
       MPSGraphTensor* current = input_;
       NSMutableDictionary* parameters = [NSMutableDictionary dictionary];
-      auto descriptor = [MPSGraphConvolution2DOpDescriptor
-          descriptorWithStrideInX:1 strideInY:1 dilationRateInX:1 dilationRateInY:1
-                           groups:1 paddingLeft:1 paddingRight:1 paddingTop:1 paddingBottom:1
-                     paddingStyle:MPSGraphPaddingStyleExplicit
-                       dataLayout:MPSGraphTensorNamedDataLayoutNHWC
-                    weightsLayout:MPSGraphTensorNamedDataLayoutOIHW];
+      auto descriptor = ConvolutionDescriptor(1);
+      auto first_descriptor = window_input ? ConvolutionDescriptor(0) : descriptor;
       for (int layer = 0; layer < kConvolutions; ++layer) {
-        int in_channels = layer == 0 ? 3 : 64;
+        int in_channels = layer == 0 ? input_channels : 64;
         int out_channels = layer == kConvolutions - 1 ? 48 : 64;
-        MPSShape* weight_shape = @[@(out_channels), @(in_channels), @3, @3];
+        int kernel_size = layer == 0 && window_input ? 1 : 3;
+        MPSShape* weight_shape = @[@(out_channels), @(in_channels),
+                                   @(kernel_size), @(kernel_size)];
         MPSShape* channel_shape = @[@1, @1, @1, @(out_channels)];
         auto weight = AddParameter(weights[layer], weight_shape, parameters, constant_parameters);
         auto bias = AddParameter(biases[layer], channel_shape, parameters, constant_parameters);
         current = [graph_ convolution2DWithSourceTensor:current weightsTensor:weight
-                                             descriptor:descriptor name:nil];
+                                             descriptor:layer == 0 ? first_descriptor : descriptor
+                                                    name:nil];
         current = [graph_ additionWithPrimaryTensor:current secondaryTensor:bias name:nil];
         if (layer < kConvolutions - 1) {
           auto slope = AddParameter(slopes[layer], channel_shape, parameters, constant_parameters);
@@ -197,9 +207,11 @@ class Frame {
         std::vector<at::Tensor> slopes, const std::string& shader,
         const py::array_t<uint16_t, py::array::c_style>& levels,
         const py::array_t<int32_t, py::array::c_style>& horizontal,
-        const py::array_t<int32_t, py::array::c_style>& vertical, bool fused_horizontal)
-      : graph_(std::move(weights), std::move(biases), std::move(slopes), true),
-        fused_horizontal_(fused_horizontal) {
+        const py::array_t<int32_t, py::array::c_style>& vertical, bool fused_horizontal,
+        bool window_input)
+      : graph_(std::move(weights), std::move(biases), std::move(slopes), true, window_input),
+        fused_horizontal_(fused_horizontal),
+        normalize_threads_(window_input ? kInputPixels : kInputBytes) {
     @autoreleasepool {
       auto device = at::mps::getCurrentMPSStream()->device();
       auto queue = [[device newCommandQueue] autorelease];
@@ -222,7 +234,8 @@ class Frame {
         [pipelines addObject:CompileKernel(device, library, @"horizontal")];
       }
       auto input = Allocate(device, kInputBytes, MTLResourceStorageModeShared);
-      auto normalized = Allocate(device, kInputBytes * 2, MTLResourceStorageModePrivate);
+      auto normalized = Allocate(device, ElementCount(graph_.InputShape()) * sizeof(at::Half),
+                                 MTLResourceStorageModePrivate);
       auto residual = Allocate(device, kInputPixels * 48 * 2, MTLResourceStorageModePrivate);
       auto partial = Allocate(device, kInputHeight * 4 * kOutputWidth * 3,
                               MTLResourceStorageModePrivate);
@@ -283,7 +296,7 @@ class Frame {
       TORCH_CHECK(command, "H14 could not create a command buffer");
       auto first = [[command.rootCommandBuffer retain] autorelease];
       auto encoder = [command computeCommandEncoder];
-      Dispatch(encoder, pipelines_[0], {input, tables_[0], normalized}, kInputBytes);
+      Dispatch(encoder, pipelines_[0], {input, tables_[0], normalized}, normalize_threads_);
       [encoder endEncoding];
       [executable_ encodeToCommandBuffer:command inputsArray:feeds_ resultsArray:results_
                      executionDescriptor:nil];
@@ -318,6 +331,7 @@ class Frame {
  private:
   Graph graph_;
   const bool fused_horizontal_;
+  const int normalize_threads_;
   id<MTLCommandQueue> queue_;
   MPSGraphExecutable* executable_;
   NSArray<id<MTLComputePipelineState>>* pipelines_;
@@ -339,6 +353,6 @@ PYBIND11_MODULE(_anime_h12, module) {
                           std::vector<at::Tensor>, const std::string&,
                           const py::array_t<uint16_t, py::array::c_style>&,
                           const py::array_t<int32_t, py::array::c_style>&,
-                          const py::array_t<int32_t, py::array::c_style>&, bool>())
+                          const py::array_t<int32_t, py::array::c_style>&, bool, bool>())
       .def("run", &Frame::Run);
 }

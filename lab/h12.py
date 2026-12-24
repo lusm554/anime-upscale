@@ -18,6 +18,33 @@ kernel void normalize(device const uchar *rgb, device const half *levels,
 }
 """
 
+_NORMALIZE_WINDOWS = """
+kernel void normalize(device const uchar *rgb, device const half *levels,
+                      device half *dst, uint i [[thread_position_in_grid]]) {
+    int x = int(i % 640), y = int(i / 640);
+    device half *window = dst + i * 32;
+    for (int r = 0; r < 3; ++r) {
+        for (int s = 0; s < 3; ++s) {
+            int col = x + s - 1, row = y + r - 1;
+            int tap = 3 * (3 * r + s);
+            if (col >= 0 && col < 640 && row >= 0 && row < 480) {
+                int source = 3 * (row * 640 + col);
+                for (int c = 0; c < 3; ++c) {
+                    window[tap + c] = levels[rgb[source + c]];
+                }
+            } else {
+                for (int c = 0; c < 3; ++c) {
+                    window[tap + c] = half(0);
+                }
+            }
+        }
+    }
+    for (int tap = 27; tap < 32; ++tap) {
+        window[tap] = half(0);
+    }
+}
+"""
+
 
 @functools.cache
 def _load_bridge():
@@ -71,11 +98,24 @@ def build_body(body: torch.nn.Sequential, *, constant_parameters: bool = False):
 @torch.inference_mode()
 def build_frame(body: torch.nn.Sequential, shader: str,
                 horizontal: np.ndarray, vertical: np.ndarray, *,
-                fused_horizontal: bool = False):
+                fused_horizontal: bool = False, window_input: bool = False):
     """Build the synchronous Metal frame executor."""
+    if fused_horizontal and window_input:
+        raise ValueError('Fused horizontal kernel requires a packed RGB skip')
     bridge = _load_bridge()
     # Use the same byte conversion and FP16 MPS division as H13.
     levels = torch.arange(256, dtype=torch.uint8).to('mps', dtype=torch.float16)
     levels = (levels[None, None, None, :] / 255).cpu().numpy().reshape(256)
-    return bridge.Frame(*_parameters(body, True), shader + _NORMALIZE,
-                        levels.view(np.uint16), horizontal, vertical, fused_horizontal).run
+    weights, biases, slopes = _parameters(body, True)
+    if window_input:
+        # Match the Metal window order: row, column, then RGB channel.
+        taps = weights[0].permute(0, 2, 3, 1).reshape(64, 27)
+        packed = taps.new_zeros((64, 32, 1, 1))
+        packed[:, :27, 0, 0] = taps
+        weights[0] = packed
+        shader = '#define WINDOW_INPUT\n' + shader + _NORMALIZE_WINDOWS
+    else:
+        shader += _NORMALIZE
+    return bridge.Frame(weights, biases, slopes, shader,
+                        levels.view(np.uint16), horizontal, vertical,
+                        fused_horizontal, window_input).run
