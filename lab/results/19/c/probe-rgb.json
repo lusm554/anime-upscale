@@ -1,0 +1,10 @@
+{
+  "method": "h20c",
+  "frame": 4,
+  "sha256": "415e454fd73e5848aa6548847c235b9ac619ea437bb56b570b83be862fed878b",
+  "different_pixels": 70090,
+  "different_bytes": 73238,
+  "over_one": 0,
+  "max_error": 1,
+  "mean_error": 0.035319251543209876
+}
