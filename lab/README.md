@@ -30,6 +30,18 @@ flowchart TD
 Researcher начинает каждый раунд с чистым контекстом. Общение прямое. Один GPU. Один замер за раз.
 Каждый агент завершает свой этап коммитом. [Правила](AGENTS.md).
 
+## 09 и 10 · База H8
+
+- [09 · Группы PReLU по 256](research-09.md) · [Журнал](events/09/) · [Замеры](results/09/). Исключена [первая попытка](results/09/invalid/) с разными вызовами Python.
+- [10 · Общий буфер RGB8](research-10.md) · [Журнал](events/10/) · [Замеры](results/10/). H11 использует внутренний API PyTorch. Один вызов за раз.
+
+Сверка архива без GPU. Запускать команды отдельно. STOP означает отсев.
+
+```sh
+.venv/bin/python lab/check.py . --results lab/results/09 --method h10
+.venv/bin/python lab/check.py . --results lab/results/10 --method h11
+```
+
 ## 08 · Обратный порядок блоков PReLU
 
 [Отбор](research-08.md) · [Журнал](events/08/) · [Замеры](results/08/)
@@ -48,6 +60,18 @@ Researcher начинает каждый раунд с чистым контек
 
 ```sh
 .venv/bin/python lab/check.py . --results lab/results/07 --method h8
+```
+
+## 09 и 10 · База H8
+
+- [09 · Группы PReLU по 256](research-09.md) · [Журнал](events/09/) · [Замеры](results/09/). Исключена [первая попытка](results/09/invalid/) с разными вызовами Python.
+- [10 · Общий буфер RGB8](research-10.md) · [Журнал](events/10/) · [Замеры](results/10/). H11 использует внутренний API PyTorch. Один вызов за раз.
+
+Сверка архива без GPU. Запускать команды отдельно. STOP означает отсев.
+
+```sh
+.venv/bin/python lab/check.py . --results lab/results/09 --method h10
+.venv/bin/python lab/check.py . --results lab/results/10 --method h11
 ```
 
 ## 08 · Обратный порядок блоков PReLU
