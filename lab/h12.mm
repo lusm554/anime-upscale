@@ -142,12 +142,22 @@ class Graph {
     }
   }
 
-  MPSGraphExecutable* Compile(id<MTLDevice> device) const {
+  MPSGraphExecutable* Compile(id<MTLDevice> device, bool fp16_winograd = false) const {
     auto* type = [[[MPSGraphShapedType alloc] initWithShape:input_.shape
                                                 dataType:MPSDataTypeFloat16] autorelease];
+    MPSGraphCompilationDescriptor* descriptor = nil;
+    if (fp16_winograd) {
+      if (@available(macOS 26.0, *)) {
+        descriptor = [[[MPSGraphCompilationDescriptor alloc] init] autorelease];
+        descriptor.reducedPrecisionFastMath =
+            MPSGraphReducedPrecisionFastMathAllowFP16Conv2DWinogradTransformIntermediate;
+      } else {
+        TORCH_CHECK(false, "H19b requires macOS 26.0 or newer");
+      }
+    }
     return [graph_ compileWithDevice:[MPSGraphDevice deviceWithMTLDevice:device]
                                feeds:@{input_: type} targetTensors:@[output_]
-                    targetOperations:nil compilationDescriptor:nil];
+                    targetOperations:nil compilationDescriptor:descriptor];
   }
 
   MPSShape* InputShape() const { return input_.shape; }
@@ -294,7 +304,7 @@ class Frame {
         const py::array_t<uint16_t, py::array::c_style>& levels,
         const py::array_t<int32_t, py::array::c_style>& horizontal,
         const py::array_t<int32_t, py::array::c_style>& vertical, bool fused_horizontal,
-        bool window_input, bool tensor_body)
+        bool window_input, bool tensor_body, bool fp16_winograd)
       : graph_(weights, biases, slopes, true, window_input,
                tensor_body ? GraphSegment::kFirst : GraphSegment::kFull),
         fused_horizontal_(fused_horizontal),
@@ -339,7 +349,7 @@ class Frame {
       auto tables = @[Upload(device, levels, 256),
                       Upload(device, horizontal, kOutputWidth * 17),
                       Upload(device, vertical, kOutputHeight * 17)];
-      auto executable = graph_.Compile(device);
+      auto executable = graph_.Compile(device, fp16_winograd);
       TORCH_CHECK(executable, "H14 graph compilation failed");
       auto* feed = [[[MPSGraphTensorData alloc] initWithMTLBuffer:normalized
                                                          shape:graph_.InputShape()
@@ -488,7 +498,8 @@ PYBIND11_MODULE(_anime_h12, module) {
                           std::vector<at::Tensor>, const std::string&,
                           const py::array_t<uint16_t, py::array::c_style>&,
                           const py::array_t<int32_t, py::array::c_style>&,
-                          const py::array_t<int32_t, py::array::c_style>&, bool, bool, bool>())
+                          const py::array_t<int32_t, py::array::c_style>&, bool, bool, bool,
+                          bool>())
       .def("run", &Frame::Run);
   py::class_<StageProfile>(module, "StageProfile")
       .def(py::init<Frame&, std::vector<at::Tensor>, std::vector<at::Tensor>,

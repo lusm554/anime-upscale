@@ -11,7 +11,7 @@ class FrameTest(unittest.TestCase):
 
     def test_frame_accuracy_and_reuse(self):
         """Keep returned RGB independent when the same input storage changes."""
-        for method in ('h14', 'h15'):
+        for method in ('h14', 'h15', 'h19b'):
             with self.subTest(method=method):
                 self._check_frame(method)
 
