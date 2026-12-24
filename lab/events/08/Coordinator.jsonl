@@ -1,0 +1,2 @@
+{"utc": "2026-12-24T13:48:00.012832+00:00", "iteration": "08", "role": "Coordinator", "kind": "start", "target": "Researcher", "message": "08 / H8 против H9. 5 → 1. AB BA BA AB. Точный RGB, 4/4. Первый проигрыш → стоп.", "artifact": null, "head": "a65137f5de11f6913900cb30a8f181889b98019e"}
+{"utc": "2026-12-24T13:48:28.926717+00:00", "iteration": "08", "role": "Coordinator", "kind": "review", "target": null, "message": "08 / H9 сравнивать с H8. Восемь тестов решения прошли.", "artifact": "check.py", "head": "a65137f5de11f6913900cb30a8f181889b98019e"}

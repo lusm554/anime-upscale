@@ -54,19 +54,21 @@ class DecisionTest(unittest.TestCase):
 
     def test_four_ordered_pairs(self):
         """Full protocols require AB BA BA AB."""
-        for method in ('h4', 'h6', 'h7', 'h8'):
+        for method in ('h4', 'h6', 'h7', 'h8', 'h9'):
             with self.subTest(method=method):
                 self._four_pairs(method)
 
     def _four_pairs(self, candidate):
+        baseline = 'h8' if candidate == 'h9' else 'gpu'
+
         def run(method, step):
-            src = self.report['runs'][int(method == 'gpu')]
+            src = self.report['runs'][int(method == baseline)]
             return dict(src, method=method, started_ns=2*step, ended_ns=2*step+1)
 
         def series(folder, first, reverse):
-            for method, step in [('gpu', first), (candidate, first + 1)]:
+            for method, step in [(baseline, first), (candidate, first + 1)]:
                 (folder / f'{method}.json').write_text(json.dumps(run(method, step)))
-            pair = [run(candidate, reverse), run('gpu', reverse + 1)]
+            pair = [run(candidate, reverse), run(baseline, reverse + 1)]
             path = folder / f'verify-{candidate}.json'
             path.write_text(json.dumps(dict(self.report, runs=pair)))
 
@@ -113,13 +115,16 @@ class DecisionTest(unittest.TestCase):
 
     def test_screen_stops_on_tie_and_only_advances_a_win(self):
         """One win allows a verifier run without accepting the candidate."""
-        for method in ('h6', 'h7', 'h8'):
+        for method in ('h6', 'h7', 'h8', 'h9'):
             with self.subTest(method=method):
                 self._screen(method)
 
     def _screen(self, method):
         base = dict(self.report['runs'][1], started_ns=1, ended_ns=2)
-        (self.directory / 'gpu.json').write_text(json.dumps(base))
+        if method == 'h9':
+            base['method'] = 'h8'
+        path = self.directory / (base['method'] + '.json')
+        path.write_text(json.dumps(base))
         trial = dict(base, method=method, started_ns=3, ended_ns=4)
         path = self.directory / f'{method}.json'
         argv = ['check.py', str(LAB.parent), '--results', str(self.directory),
