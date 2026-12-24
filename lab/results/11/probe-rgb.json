@@ -1,0 +1,26 @@
+{
+  "frame": 4,
+  "torch": "2.16.0",
+  "width": 960,
+  "height": 720,
+  "sha256": {
+    "h8": "3d59439360de8609f78587d2bbbd1ba9b812e7d63498a737bea351cc46018fa0",
+    "h12": "79ede3375560b285c11b52c2046867d2a0e4569332ef819c34530c8d97ea9fb7",
+    "png": "3d59439360de8609f78587d2bbbd1ba9b812e7d63498a737bea351cc46018fa0"
+  },
+  "h8_vs_png": {
+    "different_bytes": 0,
+    "different_pixels": 0,
+    "max_absolute_byte_difference": 0
+  },
+  "h12_vs_h8": {
+    "different_bytes": 39739,
+    "different_pixels": 38772,
+    "max_absolute_byte_difference": 1
+  },
+  "h12_vs_png": {
+    "different_bytes": 39739,
+    "different_pixels": 38772,
+    "max_absolute_byte_difference": 1
+  }
+}
