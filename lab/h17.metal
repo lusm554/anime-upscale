@@ -56,8 +56,15 @@ kernel void tensor_convolution(device half* source,
                                device half* weights,
                                device half* affine,
                                device half* destination,
+#ifdef ALTERNATE_TENSOR_ROWS
+                               constant uint& layer [[buffer(4)]],
+#endif
                                uint2 group [[threadgroup_position_in_grid]],
                                uint simdgroup [[simdgroup_index_in_threadgroup]]) {
+#ifdef ALTERNATE_TENSOR_ROWS
+    // Layer zero is Conv2. Both the input tile and its output use this row.
+    group.y = (layer % 2 == 0) ? 479u - group.y : group.y;
+#endif
     tensor_convolution_contiguous(source, weights, affine, destination, group, simdgroup);
 }
 #endif

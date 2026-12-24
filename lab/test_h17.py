@@ -52,7 +52,7 @@ class TensorFrameTest(unittest.TestCase):
         rgb = np.random.default_rng(17).integers(0, 2, (480, 640, 3), dtype=np.uint8)
         rgb *= 255
         expected = baseline(rgb)
-        for method in ('h17', 'h18'):
+        for method in ('h17', 'h18', 'h20b'):
             with self.subTest(method=method):
                 actual = h12.build_frame(body, shader, horizontal, vertical, tensor_body=method)
                 probe = rgb.copy()
@@ -60,6 +60,9 @@ class TensorFrameTest(unittest.TestCase):
                 if method == 'h18':
                     # Change only the two columns on either side of the phase/contiguous seam.
                     probe[:, 575:577] ^= 255
+                elif method == 'h20b':
+                    # Change the first and last output tile rows across reused buffers.
+                    probe[[0, -1]] ^= 255
                 else:
                     probe ^= 255
                 changed = baseline(probe)

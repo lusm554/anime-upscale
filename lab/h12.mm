@@ -224,7 +224,9 @@ class TensorBody {
  public:
   TensorBody(id<MTLDevice> device, id<MTLCommandQueue> queue, id<MTLLibrary> library,
              NSUInteger feature_bytes, const std::vector<at::Tensor>& weights,
-             const std::vector<at::Tensor>& biases, const std::vector<at::Tensor>& slopes) {
+             const std::vector<at::Tensor>& biases, const std::vector<at::Tensor>& slopes,
+             bool alternate_rows)
+      : alternate_rows_(alternate_rows) {
     auto pipeline = CompileKernel(device, library, @"tensor_convolution");
     TORCH_CHECK(pipeline.threadExecutionWidth == 32 &&
                     pipeline.maxTotalThreadsPerThreadgroup >= kTensorGroupThreads,
@@ -270,9 +272,12 @@ class TensorBody {
     static_assert((kConvolutions - 2) % 2 == 0, "Final features must be in the graph buffer");
     auto source = padded;
     auto destination = scratch_;
-    for (NSUInteger layer = 0; layer < kConvolutions - 2; ++layer) {
+    for (uint32_t layer = 0; layer < kConvolutions - 2; ++layer) {
       Bind(encoder, pipeline_,
            {source, parameters_[2 * layer], parameters_[2 * layer + 1], destination});
+      if (alternate_rows_) {
+        [encoder setBytes:&layer length:sizeof(layer) atIndex:4];
+      }
       [encoder dispatchThreadgroups:MTLSizeMake(kInputWidth / 64, kInputHeight, 1)
               threadsPerThreadgroup:MTLSizeMake(kTensorGroupThreads, 1, 1)];
       [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
@@ -281,6 +286,7 @@ class TensorBody {
   }
 
  private:
+  const bool alternate_rows_;
   id<MTLComputePipelineState> pipeline_;
   id<MTLBuffer> scratch_;
   NSArray<id<MTLBuffer>>* parameters_;
@@ -294,7 +300,7 @@ class Frame {
         const py::array_t<uint16_t, py::array::c_style>& levels,
         const py::array_t<int32_t, py::array::c_style>& horizontal,
         const py::array_t<int32_t, py::array::c_style>& vertical, bool fused_horizontal,
-        bool window_input, bool tensor_body)
+        bool window_input, bool tensor_body, bool alternate_tensor_rows)
       : graph_(weights, biases, slopes, true, window_input,
                tensor_body ? GraphSegment::kFirst : GraphSegment::kFull),
         fused_horizontal_(fused_horizontal),
@@ -350,7 +356,8 @@ class Frame {
         const auto feature_bytes = ElementCount(graph_.OutputShape()) * sizeof(at::Half);
         auto padded = Allocate(device, feature_bytes, MTLResourceStorageModePrivate);
         tensor_body_ = std::make_unique<TensorBody>(
-            device, queue, library, feature_bytes, weights, biases, slopes);
+            device, queue, library, feature_bytes, weights, biases, slopes,
+            alternate_tensor_rows);
         auto last_executable = last_graph.Compile(device);
         TORCH_CHECK(last_executable, "H17 final graph compilation failed");
         auto last_input = [[[MPSGraphTensorData alloc] initWithMTLBuffer:padded
@@ -488,7 +495,8 @@ PYBIND11_MODULE(_anime_h12, module) {
                           std::vector<at::Tensor>, const std::string&,
                           const py::array_t<uint16_t, py::array::c_style>&,
                           const py::array_t<int32_t, py::array::c_style>&,
-                          const py::array_t<int32_t, py::array::c_style>&, bool, bool, bool>())
+                          const py::array_t<int32_t, py::array::c_style>&,
+                          bool, bool, bool, bool>())
       .def("run", &Frame::Run);
   py::class_<StageProfile>(module, "StageProfile")
       .def(py::init<Frame&, std::vector<at::Tensor>, std::vector<at::Tensor>,

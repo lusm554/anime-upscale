@@ -124,6 +124,9 @@ def build_frame(body: torch.nn.Sequential, shader: str,
         if tensor_body == 'h18':
             shader = '#define PHASE_X\n' + shader
             shader += Path(__file__).with_name('h18.metal').read_text(encoding='utf-8')
+        elif tensor_body == 'h20b':
+            shader = '#define ALTERNATE_TENSOR_ROWS\n' + shader
     return bridge.Frame(weights, biases, slopes, shader,
                         levels.view(np.uint16), horizontal, vertical,
-                        fused_horizontal, window_input, bool(tensor_body)).run
+                        fused_horizontal, window_input, bool(tensor_body),
+                        tensor_body == 'h20b').run
