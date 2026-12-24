@@ -1,4 +1,4 @@
-"""Build and load H12's Objective-C++ bridge on Apple Silicon."""
+"""Build and load the MPSGraph Objective-C++ bridge on Apple Silicon."""
 
 import functools
 import importlib.util
@@ -7,7 +7,16 @@ import subprocess
 import sysconfig
 import tempfile
 
+import numpy as np
 import torch
+
+
+_NORMALIZE = """
+kernel void normalize(device const uchar *rgb, device const half *levels,
+                      device half *dst, uint i [[thread_position_in_grid]]) {
+    dst[i] = levels[rgb[i]];
+}
+"""
 
 
 @functools.cache
@@ -35,18 +44,20 @@ def _load_bridge():
     return bridge
 
 
-@torch.inference_mode()
-def build_body(body: torch.nn.Sequential, *, constant_parameters: bool = False):
-    """Build the 18-convolution graph with persistent FP16 parameters."""
-    bridge = _load_bridge()
+def _parameters(body: torch.nn.Sequential, constant_parameters: bool):
     weights = [conv.weight.contiguous() for conv in body[::2]]
     biases = [conv.bias for conv in body[::2]]
     slopes = [activation.weight for activation in body[1::2]]
     if constant_parameters:
-        weights = [weight.cpu() for weight in weights]
-        biases = [bias.cpu() for bias in biases]
-        slopes = [slope.cpu() for slope in slopes]
-    graph = bridge.Graph(weights, biases, slopes, constant_parameters)
+        return tuple([tensor.cpu() for tensor in group] for group in (weights, biases, slopes))
+    return weights, biases, slopes
+
+
+@torch.inference_mode()
+def build_body(body: torch.nn.Sequential, *, constant_parameters: bool = False):
+    """Build the 18-convolution graph with persistent FP16 parameters."""
+    bridge = _load_bridge()
+    graph = bridge.Graph(*_parameters(body, constant_parameters), constant_parameters)
 
     def run(x: torch.Tensor) -> torch.Tensor:
         output = torch.empty((1, 48, 480, 640), dtype=x.dtype, device=x.device,
@@ -55,3 +66,15 @@ def build_body(body: torch.nn.Sequential, *, constant_parameters: bool = False):
         return output
 
     return run
+
+
+@torch.inference_mode()
+def build_frame(body: torch.nn.Sequential, shader: str,
+                horizontal: np.ndarray, vertical: np.ndarray):
+    """Build H14's synchronous Metal frame executor."""
+    bridge = _load_bridge()
+    # Use the same byte conversion and FP16 MPS division as H13.
+    levels = torch.arange(256, dtype=torch.uint8).to('mps', dtype=torch.float16)
+    levels = (levels[None, None, None, :] / 255).cpu().numpy().reshape(256)
+    return bridge.Frame(*_parameters(body, True), shader + _NORMALIZE,
+                        levels.view(np.uint16), horizontal, vertical).run

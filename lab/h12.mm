@@ -1,14 +1,27 @@
 #include <ATen/native/mps/OperationUtils.h>
 #include <MetalPerformanceShadersGraph/MetalPerformanceShadersGraph.h>
+#include <pybind11/numpy.h>
 #include <pybind11/stl.h>
 #include <torch/csrc/utils/pybind.h>
 
+#include <cstring>
+#include <initializer_list>
+#include <string>
 #include <utility>
 #include <vector>
 
 namespace {
 
 constexpr int kConvolutions = 18;
+constexpr int kInputWidth = 640;
+constexpr int kInputHeight = 480;
+constexpr int kOutputWidth = 960;
+constexpr int kOutputHeight = 720;
+constexpr int kInputPixels = kInputWidth * kInputHeight;
+constexpr int kInputBytes = kInputPixels * 3;
+constexpr int kOutputBytes = kOutputWidth * kOutputHeight * 3;
+
+namespace py = pybind11;
 
 int64_t ElementCount(MPSShape* shape) {
   int64_t elements = 1;
@@ -99,6 +112,17 @@ class Graph {
     }
   }
 
+  MPSGraphExecutable* Compile(id<MTLDevice> device) const {
+    auto* type = [[[MPSGraphShapedType alloc] initWithShape:input_.shape
+                                                dataType:MPSDataTypeFloat16] autorelease];
+    return [graph_ compileWithDevice:[MPSGraphDevice deviceWithMTLDevice:device]
+                               feeds:@{input_: type} targetTensors:@[output_]
+                    targetOperations:nil compilationDescriptor:nil];
+  }
+
+  MPSShape* InputShape() const { return input_.shape; }
+  MPSShape* OutputShape() const { return output_.shape; }
+
  private:
   MPSGraphTensor* AddParameter(const at::Tensor& tensor, MPSShape* shape,
                                NSMutableDictionary* parameters, bool constant_parameters) {
@@ -125,6 +149,158 @@ class Graph {
   NSDictionary* parameters_;
 };
 
+id<MTLBuffer> Allocate(id<MTLDevice> device, NSUInteger length, MTLResourceOptions options) {
+  auto buffer = [[device newBufferWithLength:length options:options] autorelease];
+  TORCH_CHECK(buffer, "H14 could not allocate a Metal buffer of ", length, " bytes");
+  return buffer;
+}
+
+template <typename T>
+id<MTLBuffer> Upload(id<MTLDevice> device, const py::array_t<T, py::array::c_style>& data,
+                     py::ssize_t count) {
+  TORCH_CHECK(data.size() == count, "H14 received an invalid lookup table");
+  auto buffer = Allocate(device, count * sizeof(T), MTLResourceStorageModeShared);
+  std::memcpy(buffer.contents, data.data(), count * sizeof(T));
+  return buffer;
+}
+
+id<MTLComputePipelineState> CompileKernel(id<MTLDevice> device, id<MTLLibrary> library,
+                                         NSString* name) {
+  auto function = [[library newFunctionWithName:name] autorelease];
+  TORCH_CHECK(function, "H14 missing Metal kernel ", name.UTF8String);
+  NSError* error = nil;
+  auto pipeline = [[device newComputePipelineStateWithFunction:function error:&error] autorelease];
+  TORCH_CHECK(pipeline, "H14 Metal pipeline: ", error.localizedDescription.UTF8String);
+  return pipeline;
+}
+
+void Dispatch(id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> pipeline,
+              std::initializer_list<id<MTLBuffer>> buffers, NSUInteger threads) {
+  [encoder setComputePipelineState:pipeline];
+  NSUInteger index = 0;
+  for (auto buffer : buffers) {
+    [encoder setBuffer:buffer offset:0 atIndex:index++];
+  }
+  [encoder dispatchThreads:MTLSizeMake(threads, 1, 1)
+      threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+}
+
+class Frame {
+ public:
+  Frame(std::vector<at::Tensor> weights, std::vector<at::Tensor> biases,
+        std::vector<at::Tensor> slopes, const std::string& shader,
+        const py::array_t<uint16_t, py::array::c_style>& levels,
+        const py::array_t<int32_t, py::array::c_style>& horizontal,
+        const py::array_t<int32_t, py::array::c_style>& vertical)
+      : graph_(std::move(weights), std::move(biases), std::move(slopes), true) {
+    @autoreleasepool {
+      auto device = at::mps::getCurrentMPSStream()->device();
+      auto queue = [[device newCommandQueue] autorelease];
+      TORCH_CHECK(queue, "H14 could not create its Metal command queue");
+      NSError* error = nil;
+      auto library = [[device newLibraryWithSource:[NSString stringWithUTF8String:shader.c_str()]
+                                          options:nil error:&error] autorelease];
+      TORCH_CHECK(library, "H14 Metal source: ", error.localizedDescription.UTF8String);
+      auto pipelines = @[CompileKernel(device, library, @"normalize"),
+                         CompileKernel(device, library, @"finish"),
+                         CompileKernel(device, library, @"horizontal"),
+                         CompileKernel(device, library, @"vertical")];
+      auto input = Allocate(device, kInputBytes, MTLResourceStorageModeShared);
+      auto normalized = Allocate(device, kInputBytes * 2, MTLResourceStorageModePrivate);
+      auto residual = Allocate(device, kInputPixels * 48 * 2, MTLResourceStorageModePrivate);
+      auto pixels = Allocate(device, kInputBytes * 16, MTLResourceStorageModePrivate);
+      auto partial = Allocate(device, kInputHeight * 4 * kOutputWidth * 3,
+                              MTLResourceStorageModePrivate);
+      auto output = Allocate(device, kOutputBytes, MTLResourceStorageModeShared);
+      auto tables = @[Upload(device, levels, 256),
+                      Upload(device, horizontal, kOutputWidth * 17),
+                      Upload(device, vertical, kOutputHeight * 17)];
+      auto executable = graph_.Compile(device);
+      TORCH_CHECK(executable, "H14 graph compilation failed");
+      auto* feed = [[[MPSGraphTensorData alloc] initWithMTLBuffer:normalized
+                                                         shape:graph_.InputShape()
+                                                      dataType:MPSDataTypeFloat16] autorelease];
+      auto* result = [[[MPSGraphTensorData alloc] initWithMTLBuffer:residual
+                                                           shape:graph_.OutputShape()
+                                                        dataType:MPSDataTypeFloat16] autorelease];
+
+      queue_ = [queue retain];
+      executable_ = [executable retain];
+      pipelines_ = [pipelines retain];
+      tables_ = [tables retain];
+      buffers_ = [@[input, normalized, residual, pixels, partial, output] retain];
+      feeds_ = [@[feed] retain];
+      results_ = [@[result] retain];
+    }
+  }
+
+  ~Frame() {
+    [results_ release];
+    [feeds_ release];
+    [buffers_ release];
+    [tables_ release];
+    [pipelines_ release];
+    [executable_ release];
+    [queue_ release];
+  }
+
+  py::array_t<uint8_t> Run(const py::array& rgb) const {
+    TORCH_CHECK(rgb.dtype().is(py::dtype::of<uint8_t>()) && rgb.ndim() == 3 &&
+                    rgb.shape(0) == kInputHeight && rgb.shape(1) == kInputWidth &&
+                    rgb.shape(2) == 3,
+                "Expected a 640x480 RGB8 frame");
+    auto packed = py::array_t<uint8_t, py::array::c_style>::ensure(rgb);
+    auto output = py::array_t<uint8_t>({kOutputHeight, kOutputWidth, 3});
+    // Keep the GIL for the shared resources of this synchronous executor.
+    @autoreleasepool {
+      auto input = buffers_[0];
+      auto normalized = buffers_[1];
+      auto residual = buffers_[2];
+      auto pixels = buffers_[3];
+      auto partial = buffers_[4];
+      auto result = buffers_[5];
+      std::memcpy(input.contents, packed.data(), kInputBytes);
+
+      auto* command = [MPSCommandBuffer commandBufferFromCommandQueue:queue_];
+      TORCH_CHECK(command, "H14 could not create a command buffer");
+      auto first = [[command.rootCommandBuffer retain] autorelease];
+      auto encoder = [command computeCommandEncoder];
+      Dispatch(encoder, pipelines_[0], {input, tables_[0], normalized}, kInputBytes);
+      [encoder endEncoding];
+      [executable_ encodeToCommandBuffer:command inputsArray:feeds_ resultsArray:results_
+                     executionDescriptor:nil];
+
+      // The graph can rotate the underlying Metal command buffer while encoding.
+      encoder = [command computeCommandEncoder];
+      Dispatch(encoder, pipelines_[1], {residual, normalized, pixels}, kInputPixels * 16);
+      [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
+      Dispatch(encoder, pipelines_[2], {pixels, tables_[1], partial}, partial.length);
+      [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
+      Dispatch(encoder, pipelines_[3], {partial, tables_[2], result}, kOutputBytes);
+      [encoder endEncoding];
+      auto last = command.rootCommandBuffer;
+      [command commit];
+      [command waitUntilCompleted];
+      TORCH_CHECK(first.status == MTLCommandBufferStatusCompleted,
+                  "H14 input command failed: ", first.error.localizedDescription.UTF8String);
+      TORCH_CHECK(last.status == MTLCommandBufferStatusCompleted,
+                  "H14 output command failed: ", last.error.localizedDescription.UTF8String);
+      std::memcpy(output.mutable_data(), result.contents, kOutputBytes);
+    }
+    return output;
+  }
+
+ private:
+  Graph graph_;
+  id<MTLCommandQueue> queue_;
+  MPSGraphExecutable* executable_;
+  NSArray<id<MTLComputePipelineState>>* pipelines_;
+  NSArray<id<MTLBuffer>>* tables_;
+  NSArray<id<MTLBuffer>>* buffers_;
+  NSArray<MPSGraphTensorData*>* feeds_;
+  NSArray<MPSGraphTensorData*>* results_;
+};
+
 }  // namespace
 
 PYBIND11_MODULE(_anime_h12, module) {
@@ -132,4 +308,11 @@ PYBIND11_MODULE(_anime_h12, module) {
       .def(pybind11::init<std::vector<at::Tensor>, std::vector<at::Tensor>,
                           std::vector<at::Tensor>, bool>())
       .def("run", &Graph::Run);
+  pybind11::class_<Frame>(module, "Frame")
+      .def(pybind11::init<std::vector<at::Tensor>, std::vector<at::Tensor>,
+                          std::vector<at::Tensor>, const std::string&,
+                          const py::array_t<uint16_t, py::array::c_style>&,
+                          const py::array_t<int32_t, py::array::c_style>&,
+                          const py::array_t<int32_t, py::array::c_style>&>())
+      .def("run", &Frame::Run);
 }
