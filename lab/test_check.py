@@ -52,6 +52,31 @@ class DecisionTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.decide()
 
+    def test_h4_requires_four_ordered_pairs(self):
+        def run(method, step):
+            src = self.report['runs'][int(method == 'gpu')]
+            return dict(src, method=method, started_ns=2*step, ended_ns=2*step+1)
+
+        def series(folder, first, reverse):
+            for method, step in [('gpu', first), ('h4', first + 1)]:
+                (folder / f'{method}.json').write_text(json.dumps(run(method, step)))
+            pair = [run('h4', reverse), run('gpu', reverse + 1)]
+            (folder / 'verify-h4.json').write_text(json.dumps(dict(self.report, runs=pair)))
+
+        argv = ['check.py', str(LAB.parent), '--results', str(self.directory),
+                '--method', 'h4']
+        with mock.patch('sys.argv', argv), mock.patch('builtins.print'):
+            series(self.directory, 1, 3)
+            with self.assertRaises(FileNotFoundError):
+                check.main()
+            extra = self.directory / 'repeat'
+            extra.mkdir()
+            series(extra, 7, 5)
+            check.main()
+            series(extra, 5, 7)
+            with self.assertRaisesRegex(ValueError, 'misordered'):
+                check.main()
+
     def test_reject_bad_probe(self):
         self.report['runs'][0]['probe_sha256'] = 'mismatch'
         with self.assertRaisesRegex(ValueError, 'differences'):
