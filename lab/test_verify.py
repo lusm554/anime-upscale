@@ -26,7 +26,7 @@ class VerifyTest(unittest.TestCase):
 
     def test_reverse_order_and_changed_probe(self):
         for method, base in [('metal', 'esr'), ('gpu', 'esr'),
-                             ('h3', 'gpu'), ('h4', 'gpu')]:
+                             ('h3', 'gpu'), ('h4', 'gpu'), ('h6', 'gpu')]:
             with self.subTest(method=method), tempfile.TemporaryDirectory() as tmp:
                 path = Path(tmp) / 'report.json'
                 argv = ['verify.py', '.', '.', method, '--output', str(path)]
