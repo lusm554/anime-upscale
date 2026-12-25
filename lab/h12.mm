@@ -380,6 +380,7 @@ class TensorBody {
   id<MTLComputePipelineState> pipeline_;
   id<MTLBuffer> scratch_;
   NSArray<id<MTLBuffer>>* parameters_;
+  NSArray<id<MTLBuffer>>* compact_affines_;
 };
 
 class Frame {
