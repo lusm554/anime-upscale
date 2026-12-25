@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 574" width="980" height="574" role="img" aria-labelledby="title desc">
+<title id="title">Conv2–17 · GPU, мс</title>
+<desc id="desc">Среднее по четырём блокам. Для каждого движка показано время цепочки с разным составом операций. Контроли вынесены отдельно.</desc>
+<rect width="980" height="574" rx="18" fill="#101c2a"/>
+<g font-family="Arial, sans-serif">
+<text x="34" y="43" font-size="25" font-weight="700" fill="#f2f6fa">Conv2–17  ·  время на GPU, мс</text>
+<text x="34" y="76" font-size="16" font-weight="400" fill="#a9bdd0">480 × 640 × 64  /  FP16  /  4 блока по 10 кадров</text>
+<rect x="610" y="30" width="14" height="14" rx="3" fill="#60d8c5"/>
+<text x="633" y="43" font-size="17" font-weight="400" fill="#f2f6fa">MPSGraph</text>
+<rect x="786" y="30" width="14" height="14" rx="3" fill="#ffb579"/>
+<text x="809" y="43" font-size="17" font-weight="400" fill="#f2f6fa">TensorBody</text>
+<text x="34" y="133" font-size="17" font-weight="400" fill="#f2f6fa">8 × Conv</text>
+<rect x="253" y="96" width="256.13" height="26" rx="4" fill="#60d8c5"/>
+<text x="520.13" y="115" font-size="17" font-weight="700" fill="#f2f6fa">5,799</text>
+<rect x="253" y="135" width="260.47" height="26" rx="4" fill="#ffb579"/>
+<text x="524.47" y="154" font-size="17" font-weight="700" fill="#f2f6fa">5,897</text>
+<text x="34" y="211" font-size="17" font-weight="400" fill="#f2f6fa">8 × (Conv + bias)</text>
+<rect x="253" y="174" width="260.57" height="26" rx="4" fill="#60d8c5"/>
+<text x="524.57" y="193" font-size="17" font-weight="700" fill="#f2f6fa">5,899</text>
+<rect x="253" y="213" width="259.96" height="26" rx="4" fill="#ffb579"/>
+<text x="523.96" y="232" font-size="17" font-weight="700" fill="#f2f6fa">5,885</text>
+<text x="34" y="289" font-size="17" font-weight="400" fill="#f2f6fa">8 × полный слой</text>
+<rect x="253" y="252" width="257.92" height="26" rx="4" fill="#60d8c5"/>
+<text x="521.92" y="271" font-size="17" font-weight="700" fill="#f2f6fa">5,839</text>
+<rect x="253" y="291" width="277.02" height="26" rx="4" fill="#ffb579"/>
+<text x="541.02" y="310" font-size="17" font-weight="700" fill="#f2f6fa">6,272</text>
+<text x="34" y="385" font-size="17" font-weight="400" fill="#f2f6fa">16 × полный слой</text>
+<rect x="253" y="348" width="517.55" height="26" rx="4" fill="#60d8c5"/>
+<text x="781.55" y="367" font-size="17" font-weight="700" fill="#f2f6fa">11,717</text>
+<rect x="253" y="387" width="552.01" height="26" rx="4" fill="#ffb579"/>
+<text x="816.01" y="406" font-size="17" font-weight="700" fill="#f2f6fa">12,497</text>
+<text x="34" y="456" font-size="17" font-weight="400" fill="#f2f6fa">16 отдельных графов</text>
+<rect x="253" y="438" width="517.62" height="26" rx="4" fill="#60d8c5"/>
+<text x="781.62" y="457" font-size="17" font-weight="700" fill="#f2f6fa">11,719</text>
+<text x="34" y="495" font-size="17" font-weight="400" fill="#f2f6fa">16 слоёв с рамкой</text>
+<rect x="253" y="477" width="580.00" height="26" rx="4" fill="#ffb579"/>
+<text x="844.0" y="496" font-size="17" font-weight="700" fill="#f2f6fa">13,131</text>
+<path d="M34 339 H946 M34 434 H946" stroke="#456079"/>
+<text x="34" y="548" font-size="16" font-weight="400" fill="#a9bdd0">Полный слой — Conv + bias + PReLU. Два нижних ряда — контроли на 16 полных слоях.</text>
+</g></svg>
