@@ -51,11 +51,11 @@ MPSGraphTensorData* TensorData(const at::Tensor& tensor, MPSShape* shape,
                dataType:MPSDataTypeFloat16] autorelease];
 }
 
-MPSGraphConvolution2DOpDescriptor* ConvolutionDescriptor(int padding) {
+MPSGraphConvolution2DOpDescriptor* ConvolutionDescriptor(int pad_x, int pad_y) {
   return [MPSGraphConvolution2DOpDescriptor
       descriptorWithStrideInX:1 strideInY:1 dilationRateInX:1 dilationRateInY:1
-                       groups:1 paddingLeft:padding paddingRight:padding
-                    paddingTop:padding paddingBottom:padding
+                       groups:1 paddingLeft:pad_x paddingRight:pad_x
+                    paddingTop:pad_y paddingBottom:pad_y
                  paddingStyle:MPSGraphPaddingStyleExplicit
                    dataLayout:MPSGraphTensorNamedDataLayoutNHWC
                 weightsLayout:MPSGraphTensorNamedDataLayoutOIHW];
@@ -80,21 +80,35 @@ class Graph {
                                   dataType:MPSDataTypeFloat16 name:nil];
       MPSGraphTensor* current = input_;
       NSMutableDictionary* parameters = [NSMutableDictionary dictionary];
-      auto descriptor = ConvolutionDescriptor(segment == GraphSegment::kLast ? 0 : 1);
-      auto first_descriptor = window_input ? ConvolutionDescriptor(0) : descriptor;
+      int pad = segment == GraphSegment::kLast ? 0 : 1;
+      auto descriptor = ConvolutionDescriptor(pad, pad);
+      auto first_descriptor = window_input ? ConvolutionDescriptor(0, 0) : descriptor;
       int start = segment == GraphSegment::kLast ? kConvolutions - 1 : begin_layer;
       int end = segment == GraphSegment::kFirst ? 1 : end_layer;
       for (int layer = start; layer < end; ++layer) {
         int in_channels = layer == 0 ? input_channels : 64;
         int out_channels = layer == kConvolutions - 1 ? 48 : 64;
-        int kernel_size = layer == 0 && window_input ? 1 : 3;
-        MPSShape* weight_shape = @[@(out_channels), @(in_channels),
-                                   @(kernel_size), @(kernel_size)];
+        // Diagnostic sweeps may crop only the 16 interior filters.
+        const auto& filter = weights[layer];
+        TORCH_CHECK(filter.dim() == 4 && filter.size(0) == out_channels &&
+                        filter.size(1) == in_channels, "Expected OIHW weights");
+        int height = filter.size(2);
+        int width = filter.size(3);
+        auto op = layer == 0 ? first_descriptor : descriptor;
+        if (layer > 0 && layer < kConvolutions - 1) {
+          TORCH_CHECK((height == 1 || height == 3) && (width == 1 || width == 3),
+                      "Unsupported interior filter");
+          if (height != 3 || width != 3) op = ConvolutionDescriptor(width / 2, height / 2);
+        } else {
+          int expected = layer == 0 && window_input ? 1 : 3;
+          TORCH_CHECK(height == expected && width == expected, "Invalid outer filter");
+        }
+        MPSShape* weight_shape = @[@(out_channels), @(in_channels), @(height), @(width)];
         MPSShape* channel_shape = @[@1, @1, @1, @(out_channels)];
         auto weight = AddParameter(weights[layer], weight_shape, parameters, constant_parameters);
         auto bias = AddParameter(biases[layer], channel_shape, parameters, constant_parameters);
         current = [graph_ convolution2DWithSourceTensor:current weightsTensor:weight
-                                             descriptor:layer == 0 ? first_descriptor : descriptor
+                                             descriptor:op
                                                     name:nil];
         current = [graph_ additionWithPrimaryTensor:current secondaryTensor:bias name:nil];
         if (layer < kConvolutions - 1) {

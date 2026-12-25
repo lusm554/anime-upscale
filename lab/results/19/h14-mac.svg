@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 510" width="960" height="510" role="img" aria-labelledby="title desc">
+<title id="title">H14 · Время кадра при фиксированных картах 480×640×64</title>
+<desc id="desc">Замена шестнадцати ядер 3×3 на 1×1 уменьшила расчётные MAC в 9 раз, время кадра с 13,79 до 7,23 мс. При 60,4 млрд MAC ядра 1×3 быстрее смеси ядер 3×3 и 1×1.</desc>
+<rect width="960" height="510" rx="18" fill="#101c2a"/>
+<g font-family="Arial, sans-serif" fill="#f2f6fa">
+<text x="42" y="47" font-size="25" font-weight="bold">H14 · Время кадра и объём вычислений</text>
+<text x="42" y="77" fill="#b2c7da" font-size="16">M5 Pro   /   480×640×64   /   16 внутренних свёрток   /   80 замеров на точку</text>
+<text x="42" y="117" font-size="16">мс</text>
+<path d="M82 400H910" stroke="#34465a"/><text x="66" y="405" text-anchor="end" fill="#b2c7da" font-size="16">6</text>
+<path d="M82 338H910" stroke="#34465a"/><text x="66" y="343" text-anchor="end" fill="#b2c7da" font-size="16">8</text>
+<path d="M82 276H910" stroke="#34465a"/><text x="66" y="281" text-anchor="end" fill="#b2c7da" font-size="16">10</text>
+<path d="M82 214H910" stroke="#34465a"/><text x="66" y="219" text-anchor="end" fill="#b2c7da" font-size="16">12</text>
+<path d="M82 152H910" stroke="#34465a"/><text x="66" y="157" text-anchor="end" fill="#b2c7da" font-size="16">14</text>
+<polyline fill="none" stroke-width="3.5" stroke="#50dec6" points="118,361.8 302,310.7 486,257.5 670,208.5 854,158.5"/>
+<circle cx="118" cy="361.8" r="6" fill="#50dec6"/><text x="118" y="345.8" font-size="18" text-anchor="middle">7,23</text><text x="118" y="427" font-size="16" text-anchor="middle" fill="#b2c7da">20,13</text>
+<circle cx="302" cy="310.7" r="6" fill="#50dec6"/><text x="302" y="294.7" font-size="18" text-anchor="middle">8,88</text><text x="302" y="427" font-size="16" text-anchor="middle" fill="#b2c7da">60,40</text>
+<circle cx="486" cy="257.5" r="6" fill="#50dec6"/><text x="486" y="241.5" font-size="18" text-anchor="middle">10,60</text><text x="486" y="427" font-size="16" text-anchor="middle" fill="#b2c7da">100,66</text>
+<circle cx="670" cy="208.5" r="6" fill="#50dec6"/><text x="670" y="192.5" font-size="18" text-anchor="middle">12,18</text><text x="670" y="427" font-size="16" text-anchor="middle" fill="#b2c7da">140,93</text>
+<circle cx="854" cy="158.5" r="6" fill="#50dec6"/><text x="854" y="142.5" font-size="18" text-anchor="middle">13,79</text><text x="854" y="427" font-size="16" text-anchor="middle" fill="#b2c7da">181,19</text>
+<path d="M302 321l7 7 -7 7 -7 -7Z" fill="#ffbe75"/>
+<text x="319" y="334" font-size="16" fill="#ffce95">7,27 мс · только 1×3</text>
+<text x="873" y="157" font-size="15" text-anchor="middle">H14</text>
+<text x="480" y="461" text-anchor="middle" font-size="17">Млрд MAC за кадр · Conv2–17</text>
+<text x="480" y="490" text-anchor="middle" font-size="15" fill="#50dec6">Линия · слои 3×3 заменены на 1×1 с шагом в четыре слоя</text>
+</g></svg>
