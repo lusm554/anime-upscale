@@ -392,11 +392,16 @@ class Frame {
         const py::array_t<int32_t, py::array::c_style>& horizontal,
         const py::array_t<int32_t, py::array::c_style>& vertical, bool fused_horizontal,
         bool window_input, bool tensor_body)
-      : graph_(weights, biases, slopes, true, window_input,
-               tensor_body ? GraphSegment::kFirst : GraphSegment::kFull),
-        fused_horizontal_(fused_horizontal),
+      : fused_horizontal_(fused_horizontal),
         normalize_threads_(window_input ? kInputPixels : kInputBytes) {
     @autoreleasepool {
+      const bool external = weights.empty() && biases.empty() && slopes.empty();
+      TORCH_CHECK(!external || (!fused_horizontal && !window_input && !tensor_body),
+                  "External residual requires the H14 finish");
+      if (!external) {
+        graph_ = std::make_unique<Graph>(weights, biases, slopes, true, window_input,
+            tensor_body ? GraphSegment::kFirst : GraphSegment::kFull);
+      }
       auto device = at::mps::getCurrentMPSStream()->device();
       auto queue = [[device newCommandQueue] autorelease];
       TORCH_CHECK(queue, "H14 could not create its Metal command queue");
@@ -423,9 +428,12 @@ class Frame {
         [pipelines addObject:CompileKernel(device, library, @"horizontal")];
       }
       auto input = Allocate(device, kInputBytes, MTLResourceStorageModeShared);
-      auto normalized = Allocate(device, ElementCount(graph_.InputShape()) * sizeof(at::Half),
+      const auto normalized_elements = graph_ ? ElementCount(graph_->InputShape()) : kInputBytes;
+      auto normalized = Allocate(device, normalized_elements * sizeof(at::Half),
                                  MTLResourceStorageModePrivate);
-      auto residual = Allocate(device, kInputPixels * 48 * 2, MTLResourceStorageModePrivate);
+      auto residual = Allocate(device, kInputPixels * 48 * sizeof(at::Half),
+                               external ? MTLResourceStorageModeShared
+                                        : MTLResourceStorageModePrivate);
       auto partial = Allocate(device, kInputHeight * 4 * kOutputWidth * 3,
                               MTLResourceStorageModePrivate);
       auto output = Allocate(device, kOutputBytes, MTLResourceStorageModeShared);
@@ -436,15 +444,12 @@ class Frame {
       auto tables = @[Upload(device, levels, 256),
                       Upload(device, horizontal, kOutputWidth * 17),
                       Upload(device, vertical, kOutputHeight * 17)];
-      auto executable = graph_.Compile(device);
-      TORCH_CHECK(executable, "H14 graph compilation failed");
-      auto* feed = [[[MPSGraphTensorData alloc] initWithMTLBuffer:normalized
-                                                         shape:graph_.InputShape()
-                                                      dataType:MPSDataTypeFloat16] autorelease];
+      auto executable = graph_ ? graph_->Compile(device) : nil;
+      TORCH_CHECK(!graph_ || executable, "H14 graph compilation failed");
       id<MTLBuffer> first_output = residual;
       if (tensor_body) {
         Graph last_graph(weights, biases, slopes, true, false, GraphSegment::kLast);
-        const auto feature_bytes = ElementCount(graph_.OutputShape()) * sizeof(at::Half);
+        const auto feature_bytes = ElementCount(graph_->OutputShape()) * sizeof(at::Half);
         auto padded = Allocate(device, feature_bytes, MTLResourceStorageModePrivate);
         tensor_body_ = std::make_unique<TensorBody>(
             device, queue, library, feature_bytes, weights, biases, slopes);
@@ -462,17 +467,23 @@ class Frame {
         last_inputs_ = [@[last_input] retain];
         last_results_ = [@[last_output] retain];
       }
-      auto* result = [[[MPSGraphTensorData alloc] initWithMTLBuffer:first_output
-                                                           shape:graph_.OutputShape()
+
+      if (graph_) {
+        auto* feed = [[[MPSGraphTensorData alloc] initWithMTLBuffer:normalized
+                                                           shape:graph_->InputShape()
                                                         dataType:MPSDataTypeFloat16] autorelease];
+        auto* result = [[[MPSGraphTensorData alloc] initWithMTLBuffer:first_output
+                                                             shape:graph_->OutputShape()
+                                                          dataType:MPSDataTypeFloat16] autorelease];
+        executable_ = [executable retain];
+        feeds_ = [@[feed] retain];
+        results_ = [@[result] retain];
+      }
 
       queue_ = [queue retain];
-      executable_ = [executable retain];
       pipelines_ = [pipelines retain];
       tables_ = [tables retain];
       buffers_ = [buffers copy];
-      feeds_ = [@[feed] retain];
-      results_ = [@[result] retain];
     }
   }
 
@@ -491,6 +502,31 @@ class Frame {
   }
 
   py::array_t<uint8_t> Run(const py::array& rgb) const {
+    TORCH_CHECK(graph_, "Expected a frame executor with a network");
+    return RunFrame(rgb, nullptr, nullptr);
+  }
+
+  py::array_t<uint8_t> Finish(const py::array& rgb, const py::array& packed_residual) const {
+    TORCH_CHECK(!graph_ && packed_residual.dtype().is(py::dtype::of<uint16_t>()) &&
+                    (packed_residual.flags() & py::array::c_style) &&
+                    packed_residual.ndim() == 4 && packed_residual.shape(0) == 1 &&
+                    packed_residual.shape(1) == kInputHeight &&
+                    packed_residual.shape(2) == kInputWidth && packed_residual.shape(3) == 48,
+                "Expected a packed FP16-bit NHWC residual on a finish-only executor");
+    return RunFrame(rgb, packed_residual.data(), nullptr);
+  }
+
+  py::tuple Capture(const py::array& rgb) const {
+    TORCH_CHECK(graph_ && !fused_horizontal_ && !tensor_body_ &&
+                    normalize_threads_ == kInputBytes, "Expected H14 for residual capture");
+    auto residual = py::array_t<uint16_t>({1, kInputHeight, kInputWidth, 48});
+    auto output = RunFrame(rgb, nullptr, residual.mutable_data());
+    return py::make_tuple(output, residual);
+  }
+
+ private:
+  py::array_t<uint8_t> RunFrame(const py::array& rgb, const void* packed_residual,
+                               void* captured_residual) const {
     TORCH_CHECK(rgb.dtype().is(py::dtype::of<uint8_t>()) && rgb.ndim() == 3 &&
                     rgb.shape(0) == kInputHeight && rgb.shape(1) == kInputWidth &&
                     rgb.shape(2) == 3,
@@ -505,6 +541,7 @@ class Frame {
       auto partial = buffers_[3];
       auto result = buffers_[4];
       std::memcpy(input.contents, packed.data(), kInputBytes);
+      if (packed_residual) std::memcpy(residual.contents, packed_residual, residual.length);
 
       auto* command = [MPSCommandBuffer commandBufferFromCommandQueue:queue_];
       TORCH_CHECK(command, "H14 could not create a command buffer");
@@ -512,8 +549,10 @@ class Frame {
       auto encoder = [command computeCommandEncoder];
       Dispatch(encoder, pipelines_[0], {input, tables_[0], normalized}, normalize_threads_);
       [encoder endEncoding];
-      [executable_ encodeToCommandBuffer:command inputsArray:feeds_ resultsArray:results_
-                     executionDescriptor:nil];
+      if (executable_) {
+        [executable_ encodeToCommandBuffer:command inputsArray:feeds_ resultsArray:results_
+                       executionDescriptor:nil];
+      }
 
       // The graph can rotate the underlying Metal command buffer while encoding.
       encoder = [command computeCommandEncoder];
@@ -539,6 +578,14 @@ class Frame {
       [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
       Dispatch(encoder, pipelines_[1], {partial, tables_[2], result}, kOutputBytes);
       [encoder endEncoding];
+      id<MTLBuffer> captured = nil;
+      if (captured_residual) {
+        captured = Allocate(queue_.device, residual.length, MTLResourceStorageModeShared);
+        auto blit = [command blitCommandEncoder];
+        [blit copyFromBuffer:residual sourceOffset:0 toBuffer:captured destinationOffset:0
+                        size:residual.length];
+        [blit endEncoding];
+      }
       auto last = command.rootCommandBuffer;
       [command commit];
       [command waitUntilCompleted];
@@ -549,12 +596,12 @@ class Frame {
       TORCH_CHECK(!middle || middle.status == MTLCommandBufferStatusCompleted,
                   "H17 convolution command failed: ", middle.error.localizedDescription.UTF8String);
       std::memcpy(output.mutable_data(), result.contents, kOutputBytes);
+      if (captured_residual) std::memcpy(captured_residual, captured.contents, captured.length);
     }
     return output;
   }
 
- private:
-  Graph graph_;
+  std::unique_ptr<Graph> graph_;
   std::unique_ptr<TensorBody> tensor_body_;
   id<MTLBuffer> padded_ = nil;
   MPSGraphExecutable* last_executable_ = nil;
@@ -563,12 +610,12 @@ class Frame {
   const bool fused_horizontal_;
   const int normalize_threads_;
   id<MTLCommandQueue> queue_;
-  MPSGraphExecutable* executable_;
+  MPSGraphExecutable* executable_ = nil;
   NSArray<id<MTLComputePipelineState>>* pipelines_;
   NSArray<id<MTLBuffer>>* tables_;
   NSArray<id<MTLBuffer>>* buffers_;
-  NSArray<MPSGraphTensorData*>* feeds_;
-  NSArray<MPSGraphTensorData*>* results_;
+  NSArray<MPSGraphTensorData*>* feeds_ = nil;
+  NSArray<MPSGraphTensorData*>* results_ = nil;
 };
 
 #include "profile_h14.h"
@@ -589,7 +636,9 @@ PYBIND11_MODULE(_anime_h12, module) {
                           const py::array_t<uint16_t, py::array::c_style>&,
                           const py::array_t<int32_t, py::array::c_style>&,
                           const py::array_t<int32_t, py::array::c_style>&, bool, bool, bool>())
-      .def("run", &Frame::Run);
+      .def("run", &Frame::Run)
+      .def("finish", &Frame::Finish)
+      .def("capture", &Frame::Capture);
   py::class_<StageProfile>(module, "StageProfile")
       .def(py::init<Frame&, std::vector<at::Tensor>, std::vector<at::Tensor>,
                     std::vector<at::Tensor>>(), py::keep_alive<1, 2>())

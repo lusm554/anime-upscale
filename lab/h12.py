@@ -96,19 +96,24 @@ def build_body(body: torch.nn.Sequential, *, constant_parameters: bool = False):
 
 
 @torch.inference_mode()
+def normalization_levels() -> np.ndarray:
+    """Return the H14 byte-to-FP16 LUT using H13's MPS division."""
+    levels = torch.arange(256, dtype=torch.uint8).to('mps', dtype=torch.float16)
+    return (levels[None, None, None, :] / 255).cpu().numpy().reshape(256)
+
+
+@torch.inference_mode()
 def build_frame(body: torch.nn.Sequential, shader: str,
                 horizontal: np.ndarray, vertical: np.ndarray, *,
                 fused_horizontal: bool = False, window_input: bool = False,
-                tensor_body: str | None = None):
+                tensor_body: str | None = None, return_executor: bool = False):
     """Build the synchronous Metal frame executor."""
     if fused_horizontal and window_input:
         raise ValueError('Fused horizontal kernel requires a packed RGB skip')
     if tensor_body and window_input:
         raise ValueError('TensorOps body requires the 3×3 input convolution')
     bridge = _load_bridge()
-    # Use the same byte conversion and FP16 MPS division as H13.
-    levels = torch.arange(256, dtype=torch.uint8).to('mps', dtype=torch.float16)
-    levels = (levels[None, None, None, :] / 255).cpu().numpy().reshape(256)
+    levels = normalization_levels()
     weights, biases, slopes = _parameters(body, True)
     if window_input:
         # Match the Metal window order: row, column, then RGB channel.
@@ -124,6 +129,7 @@ def build_frame(body: torch.nn.Sequential, shader: str,
         if tensor_body == 'h18':
             shader = '#define PHASE_X\n' + shader
             shader += Path(__file__).with_name('h18.metal').read_text(encoding='utf-8')
-    return bridge.Frame(weights, biases, slopes, shader,
-                        levels.view(np.uint16), horizontal, vertical,
-                        fused_horizontal, window_input, bool(tensor_body)).run
+    executor = bridge.Frame(weights, biases, slopes, shader,
+                            levels.view(np.uint16), horizontal, vertical,
+                            fused_horizontal, window_input, bool(tensor_body))
+    return executor if return_executor else executor.run

@@ -7,7 +7,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-import verify
+if __package__:
+    from lab import verify
+else:
+    import verify
 
 
 def classify(max_error):
