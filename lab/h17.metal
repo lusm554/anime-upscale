@@ -26,7 +26,12 @@ inline void tensor_convolution_contiguous(device half* source,
     using Source = decltype(tensor(source, SourceExtent{}, strides));
     using Weight = decltype(tensor(weights, WeightExtent{}, strides));
 
-    auto accum = multiply.get_destination_cooperative_tensor<Source, Weight, float>();
+#ifdef HALF_ACCUMULATOR
+    using Accumulator = half;
+#else
+    using Accumulator = float;
+#endif
+    auto accum = multiply.get_destination_cooperative_tensor<Source, Weight, Accumulator>();
     for (int i = 0; i < accum.get_capacity(); ++i) {
         accum[i] = 0.0f;
     }
@@ -48,13 +53,13 @@ inline void tensor_convolution_contiguous(device half* source,
         auto slope = multiply.get_destination_cooperative_tensor<Source, Weight, half>();
         slope.load(tensor(affine + tile * channels + output_channel, TileExtent{}, strides));
         for (int i = 0; i < accum.get_capacity(); ++i) {
-            const half value = half(accum[i] + float(result[i]));
+            const half value = half(float(accum[i]) + float(result[i]));
             result[i] = value >= half(0) ? value : half(value * slope[i]);
         }
     } else if constexpr (composition == 3) {
         const half slope = affine[tile * channels];
         for (int i = 0; i < accum.get_capacity(); ++i) {
-            const half value = half(accum[i] + float(result[i]));
+            const half value = half(float(accum[i]) + float(result[i]));
             result[i] = value >= half(0) ? value : half(value * slope);
         }
     } else if constexpr (composition == 4) {
@@ -63,14 +68,14 @@ inline void tensor_convolution_contiguous(device half* source,
                 // The first tensor coordinate is the output channel within this tile.
                 const int column = result.get_multidimensional_index(i)[0];
                 const half slope = affine[tile * channels + output_channel + column];
-                const half value = half(accum[i] + float(result[i]));
+                const half value = half(float(accum[i]) + float(result[i]));
                 result[i] = value >= half(0) ? value : half(value * slope);
             }
         }
     } else {
         for (int i = 0; i < accum.get_capacity(); ++i) {
             if constexpr (composition == 1) {
-                result[i] = half(accum[i] + float(result[i]));
+                result[i] = half(float(accum[i]) + float(result[i]));
             } else {
                 result[i] = half(accum[i]);
             }

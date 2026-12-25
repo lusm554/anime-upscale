@@ -129,6 +129,8 @@ def build_frame(body: torch.nn.Sequential, shader: str,
         if tensor_body == 'h18':
             shader = '#define PHASE_X\n' + shader
             shader += Path(__file__).with_name('h18.metal').read_text(encoding='utf-8')
+        if tensor_body == 'h27a':
+            shader = '#define HALF_ACCUMULATOR\n' + shader
     executor = bridge.Frame(weights, biases, slopes, shader,
                             levels.view(np.uint16), horizontal, vertical,
                             fused_horizontal, window_input, bool(tensor_body))
