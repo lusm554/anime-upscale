@@ -2,6 +2,7 @@
 
 using namespace mpp::tensor_ops;
 
+template <int composition = 2>
 inline void tensor_convolution_contiguous(device half* source,
                                           device half* weights,
                                           device half* affine,
@@ -39,16 +40,28 @@ inline void tensor_convolution_contiguous(device half* source,
         }
     }
 
-    auto bias = multiply.get_destination_cooperative_tensor<Source, Weight, half>();
-    auto slope = multiply.get_destination_cooperative_tensor<Source, Weight, half>();
-    bias.load(tensor(affine + output_channel, TileExtent{}, strides));
-    slope.load(tensor(affine + tile * channels + output_channel, TileExtent{}, strides));
-    for (int i = 0; i < accum.get_capacity(); ++i) {
-        const half value = half(accum[i] + float(bias[i]));
-        bias[i] = value >= half(0) ? value : half(value * slope[i]);
+    auto result = multiply.get_destination_cooperative_tensor<Source, Weight, half>();
+    if constexpr (composition > 0) {
+        result.load(tensor(affine + output_channel, TileExtent{}, strides));
+    }
+    if constexpr (composition == 2) {
+        auto slope = multiply.get_destination_cooperative_tensor<Source, Weight, half>();
+        slope.load(tensor(affine + tile * channels + output_channel, TileExtent{}, strides));
+        for (int i = 0; i < accum.get_capacity(); ++i) {
+            const half value = half(accum[i] + float(result[i]));
+            result[i] = value >= half(0) ? value : half(value * slope[i]);
+        }
+    } else {
+        for (int i = 0; i < accum.get_capacity(); ++i) {
+            if constexpr (composition == 1) {
+                result[i] = half(accum[i] + float(result[i]));
+            } else {
+                result[i] = half(accum[i]);
+            }
+        }
     }
     const int center = top_left + (padded_width + 1) * channels + output_channel;
-    bias.store(tensor(destination + center, TileExtent{}, strides));
+    result.store(tensor(destination + center, TileExtent{}, strides));
 }
 
 #ifndef PHASE_X

@@ -4,6 +4,8 @@
 #include <pybind11/stl.h>
 #include <torch/csrc/utils/pybind.h>
 
+#include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cstring>
 #include <initializer_list>
@@ -30,6 +32,7 @@ constexpr int kTensorTile = 32;
 namespace py = pybind11;
 
 enum class GraphSegment { kFull, kFirst, kLast };
+enum class Composition { kConv, kBias, kPReLU };
 
 int64_t ElementCount(MPSShape* shape) {
   int64_t elements = 1;
@@ -66,7 +69,7 @@ class Graph {
   Graph(std::vector<at::Tensor> weights, std::vector<at::Tensor> biases,
         std::vector<at::Tensor> slopes, bool constant_parameters, bool window_input = false,
         GraphSegment segment = GraphSegment::kFull, int begin_layer = 0,
-        int end_layer = kConvolutions) {
+        int end_layer = kConvolutions, Composition composition = Composition::kPReLU) {
     TORCH_CHECK(weights.size() == kConvolutions && biases.size() == kConvolutions &&
                     slopes.size() == kConvolutions - 1,
                 "H12 requires 18 convolutions and 17 PReLUs");
@@ -106,12 +109,14 @@ class Graph {
         MPSShape* weight_shape = @[@(out_channels), @(in_channels), @(height), @(width)];
         MPSShape* channel_shape = @[@1, @1, @1, @(out_channels)];
         auto weight = AddParameter(weights[layer], weight_shape, parameters, constant_parameters);
-        auto bias = AddParameter(biases[layer], channel_shape, parameters, constant_parameters);
         current = [graph_ convolution2DWithSourceTensor:current weightsTensor:weight
                                              descriptor:op
                                                     name:nil];
-        current = [graph_ additionWithPrimaryTensor:current secondaryTensor:bias name:nil];
-        if (layer < kConvolutions - 1) {
+        if (composition != Composition::kConv) {
+          auto bias = AddParameter(biases[layer], channel_shape, parameters, constant_parameters);
+          current = [graph_ additionWithPrimaryTensor:current secondaryTensor:bias name:nil];
+        }
+        if (composition == Composition::kPReLU && layer < kConvolutions - 1) {
           auto slope = AddParameter(slopes[layer], channel_shape, parameters, constant_parameters);
           current = [graph_ leakyReLUWithTensor:current alphaTensor:slope name:nil];
         }
@@ -238,8 +243,9 @@ class TensorBody {
  public:
   TensorBody(id<MTLDevice> device, id<MTLCommandQueue> queue, id<MTLLibrary> library,
              NSUInteger feature_bytes, const std::vector<at::Tensor>& weights,
-             const std::vector<at::Tensor>& biases, const std::vector<at::Tensor>& slopes) {
-    auto pipeline = CompileKernel(device, library, @"tensor_convolution");
+             const std::vector<at::Tensor>& biases, const std::vector<at::Tensor>& slopes,
+             NSString* kernel = @"tensor_convolution") {
+    auto pipeline = CompileKernel(device, library, kernel);
     TORCH_CHECK(pipeline.threadExecutionWidth == 32 &&
                     pipeline.maxTotalThreadsPerThreadgroup >= kTensorGroupThreads,
                 "H17 requires four 32-lane SIMD groups per threadgroup");
@@ -282,9 +288,16 @@ class TensorBody {
 
   void Encode(id<MTLComputeCommandEncoder> encoder, id<MTLBuffer> padded) const {
     static_assert((kConvolutions - 2) % 2 == 0, "Final features must be in the graph buffer");
+    EncodePrefix(encoder, padded, kConvolutions - 2);
+  }
+
+  id<MTLBuffer> Scratch() const { return scratch_; }
+
+  id<MTLBuffer> EncodePrefix(id<MTLComputeCommandEncoder> encoder, id<MTLBuffer> padded,
+                             NSUInteger layers) const {
     auto source = padded;
     auto destination = scratch_;
-    for (NSUInteger layer = 0; layer < kConvolutions - 2; ++layer) {
+    for (NSUInteger layer = 0; layer < layers; ++layer) {
       Bind(encoder, pipeline_,
            {source, parameters_[2 * layer], parameters_[2 * layer + 1], destination});
       [encoder dispatchThreadgroups:MTLSizeMake(kInputWidth / 64, kInputHeight, 1)
@@ -292,6 +305,7 @@ class TensorBody {
       [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
       std::swap(source, destination);
     }
+    return source;
   }
 
  private:
@@ -489,6 +503,7 @@ class Frame {
 };
 
 #include "profile_h14.h"
+#include "d21a.h"
 
 }  // namespace
 
@@ -508,4 +523,12 @@ PYBIND11_MODULE(_anime_h12, module) {
       .def(py::init<Frame&, std::vector<at::Tensor>, std::vector<at::Tensor>,
                     std::vector<at::Tensor>>(), py::keep_alive<1, 2>())
       .def("run", &StageProfile::Run);
+  py::class_<BodyDiagnostic>(module, "BodyDiagnostic")
+      .def(py::init<std::vector<at::Tensor>, std::vector<at::Tensor>,
+                    std::vector<at::Tensor>, const std::string&,
+                    const py::array_t<uint16_t, py::array::c_style>&>())
+      .def("input", &BodyDiagnostic::Input)
+      .def("stored_input", &BodyDiagnostic::StoredInput)
+      .def("run", &BodyDiagnostic::Run)
+      .def("device", &BodyDiagnostic::Device);
 }
