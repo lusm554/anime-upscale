@@ -102,19 +102,29 @@ def normalization_levels() -> np.ndarray:
     return (levels[None, None, None, :] / 255).cpu().numpy().reshape(256)
 
 
+def _transpose_convolution_filter(weight: torch.Tensor) -> torch.Tensor:
+    """Pack the forward filter for the corresponding input-gradient operator."""
+    return weight.transpose(0, 1).flip((2, 3)).contiguous()
+
+
 @torch.inference_mode()
 def build_frame(body: torch.nn.Sequential, shader: str,
                 horizontal: np.ndarray, vertical: np.ndarray, *,
                 fused_horizontal: bool = False, window_input: bool = False,
-                tensor_body: str | None = None, return_executor: bool = False):
+                tensor_body: str | None = None, return_executor: bool = False,
+                transpose_interior: bool = False):
     """Build the synchronous Metal frame executor."""
     if fused_horizontal and window_input:
         raise ValueError('Fused horizontal kernel requires a packed RGB skip')
     if tensor_body and window_input:
         raise ValueError('TensorOps body requires the 3×3 input convolution')
+    if tensor_body and transpose_interior:
+        raise ValueError('Transposed interior requires the full MPSGraph body')
     bridge = _load_bridge()
     levels = normalization_levels()
     weights, biases, slopes = _parameters(body, True)
+    if transpose_interior:
+        weights[1:-1] = [_transpose_convolution_filter(weight) for weight in weights[1:-1]]
     if window_input:
         # Match the Metal window order: row, column, then RGB channel.
         taps = weights[0].permute(0, 2, 3, 1).reshape(64, 27)
@@ -131,5 +141,5 @@ def build_frame(body: torch.nn.Sequential, shader: str,
             shader += Path(__file__).with_name('h18.metal').read_text(encoding='utf-8')
     executor = bridge.Frame(weights, biases, slopes, shader,
                             levels.view(np.uint16), horizontal, vertical,
-                            fused_horizontal, window_input, bool(tensor_body))
+                            fused_horizontal, window_input, bool(tensor_body), transpose_interior)
     return executor if return_executor else executor.run
