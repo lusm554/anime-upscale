@@ -69,7 +69,8 @@ class Graph {
   Graph(std::vector<at::Tensor> weights, std::vector<at::Tensor> biases,
         std::vector<at::Tensor> slopes, bool constant_parameters, bool window_input = false,
         GraphSegment segment = GraphSegment::kFull, int begin_layer = 0,
-        int end_layer = kConvolutions, Composition composition = Composition::kPReLU) {
+        int end_layer = kConvolutions, Composition composition = Composition::kPReLU,
+        bool slope_inputs = false) {
     TORCH_CHECK(weights.size() == kConvolutions && biases.size() == kConvolutions &&
                     slopes.size() == kConvolutions - 1,
                 "H12 requires 18 convolutions and 17 PReLUs");
@@ -83,6 +84,7 @@ class Graph {
                                   dataType:MPSDataTypeFloat16 name:nil];
       MPSGraphTensor* current = input_;
       NSMutableDictionary* parameters = [NSMutableDictionary dictionary];
+      auto runtime_slopes = [NSMutableArray array];
       int pad = segment == GraphSegment::kLast ? 0 : 1;
       auto descriptor = ConvolutionDescriptor(pad, pad);
       auto first_descriptor = window_input ? ConvolutionDescriptor(0, 0) : descriptor;
@@ -117,7 +119,15 @@ class Graph {
           current = [graph_ additionWithPrimaryTensor:current secondaryTensor:bias name:nil];
         }
         if (composition == Composition::kPReLU && layer < kConvolutions - 1) {
-          auto slope = AddParameter(slopes[layer], channel_shape, parameters, constant_parameters);
+          MPSGraphTensor* slope;
+          if (slope_inputs) {
+            auto name = [NSString stringWithFormat:@"slope_%d", layer];
+            slope = [graph_ placeholderWithShape:channel_shape
+                                        dataType:MPSDataTypeFloat16 name:name];
+            [runtime_slopes addObject:slope];
+          } else {
+            slope = AddParameter(slopes[layer], channel_shape, parameters, constant_parameters);
+          }
           current = [graph_ leakyReLUWithTensor:current alphaTensor:slope name:nil];
         }
       }
@@ -127,6 +137,7 @@ class Graph {
                         constantValue:0 name:nil];
       }
       parameters_ = [parameters copy];
+      runtime_slopes_ = [runtime_slopes copy];
       [graph_ retain];
       [input_ retain];
       [current retain];
@@ -140,6 +151,7 @@ class Graph {
   }
 
   ~Graph() {
+    [runtime_slopes_ release];
     [parameters_ release];
     [output_ release];
     [input_ release];
@@ -162,11 +174,40 @@ class Graph {
   }
 
   MPSGraphExecutable* Compile(id<MTLDevice> device) const {
-    auto* type = [[[MPSGraphShapedType alloc] initWithShape:input_.shape
-                                                dataType:MPSDataTypeFloat16] autorelease];
+    auto feeds = [NSMutableDictionary dictionary];
+    auto add_feed = [&](MPSGraphTensor* input) {
+      feeds[input] = [[[MPSGraphShapedType alloc] initWithShape:input.shape
+                                                     dataType:MPSDataTypeFloat16] autorelease];
+    };
+    add_feed(input_);
+    for (MPSGraphTensor* slope in runtime_slopes_) add_feed(slope);
     return [graph_ compileWithDevice:[MPSGraphDevice deviceWithMTLDevice:device]
-                               feeds:@{input_: type} targetTensors:@[output_]
+                               feeds:feeds targetTensors:@[output_]
                     targetOperations:nil compilationDescriptor:nil];
+  }
+
+  NSArray<MPSGraphTensorData*>* OrderFeeds(MPSGraphExecutable* executable,
+      MPSGraphTensorData* input, NSArray<MPSGraphTensorData*>* slopes) const {
+    TORCH_CHECK(slopes.count == runtime_slopes_.count &&
+                    executable.feedTensors.count == slopes.count + 1,
+                "D22A wrong number of graph feeds");
+    auto feeds = [NSMutableArray array];
+    bool found_input = false;
+    NSUInteger found_slopes = 0;
+    for (MPSGraphTensor* tensor in executable.feedTensors) {
+      if (tensor == input_) {
+        TORCH_CHECK(!found_input, "D22A duplicated feature map feed");
+        found_input = true;
+        [feeds addObject:input];
+      } else {
+        NSUInteger layer = [runtime_slopes_ indexOfObjectIdenticalTo:tensor];
+        TORCH_CHECK(layer != NSNotFound && !(found_slopes & (1u << layer)),
+                    "D22A unknown or duplicated slope feed");
+        found_slopes |= 1u << layer;
+        [feeds addObject:slopes[layer]];
+      }
+    }
+    return feeds;
   }
 
   MPSShape* InputShape() const { return input_.shape; }
@@ -196,6 +237,7 @@ class Graph {
   MPSGraphTensor* input_;
   MPSGraphTensor* output_;
   NSDictionary* parameters_;
+  NSArray<MPSGraphTensor*>* runtime_slopes_;
 };
 
 id<MTLBuffer> Allocate(id<MTLDevice> device, NSUInteger length, MTLResourceOptions options) {
@@ -293,12 +335,21 @@ class TensorBody {
 
   id<MTLBuffer> Scratch() const { return scratch_; }
 
+  void SetSlope(NSUInteger layer, const at::Half* values) const {
+    constexpr NSUInteger row_bytes = kFeatureChannels * sizeof(at::Half);
+    auto* affine = static_cast<char*>(parameters_[2 * layer + 1].contents);
+    for (int row = 0; row < kTensorTile; ++row) {
+      std::memcpy(affine + (kTensorTile + row) * row_bytes, values, row_bytes);
+    }
+  }
+
   id<MTLBuffer> EncodePrefix(id<MTLComputeCommandEncoder> encoder, id<MTLBuffer> padded,
-                             NSUInteger layers) const {
+                             NSUInteger layers, id<MTLComputePipelineState> pipeline = nil) const {
+    if (!pipeline) pipeline = pipeline_;
     auto source = padded;
     auto destination = scratch_;
     for (NSUInteger layer = 0; layer < layers; ++layer) {
-      Bind(encoder, pipeline_,
+      Bind(encoder, pipeline,
            {source, parameters_[2 * layer], parameters_[2 * layer + 1], destination});
       [encoder dispatchThreadgroups:MTLSizeMake(kInputWidth / 64, kInputHeight, 1)
               threadsPerThreadgroup:MTLSizeMake(kTensorGroupThreads, 1, 1)];
@@ -504,6 +555,7 @@ class Frame {
 
 #include "profile_h14.h"
 #include "d21a.h"
+#include "d22a.h"
 
 }  // namespace
 
@@ -531,4 +583,9 @@ PYBIND11_MODULE(_anime_h12, module) {
       .def("stored_input", &BodyDiagnostic::StoredInput)
       .def("run", &BodyDiagnostic::Run)
       .def("device", &BodyDiagnostic::Device);
+  py::class_<SlopeDiagnostic, BodyDiagnostic>(module, "SlopeDiagnostic")
+      .def(py::init<std::vector<at::Tensor>, std::vector<at::Tensor>,
+                    std::vector<at::Tensor>, const std::string&,
+                    const py::array_t<uint16_t, py::array::c_style>&>())
+      .def("run", &SlopeDiagnostic::Run);
 }

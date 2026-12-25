@@ -104,7 +104,7 @@ def _error(left, right):
     max_abs = 0.0
     squared_delta = 0.0
     squared_reference = 0.0
-    for offset in range(0, SHAPE[1], 16):
+    for offset in range(0, left.shape[1], 16):
         reference = right[:, offset:offset + 16].astype(np.float64)
         delta = left[:, offset:offset + 16].astype(np.float64) - reference
         max_abs = max(max_abs, float(np.max(np.abs(delta))))
@@ -186,12 +186,12 @@ def _synthetic_model():
     return body
 
 
-def _synthetic_reference(x, composition):
+def _synthetic_reference(x, composition, *, scalar=None, layers=16):
     """Evaluate exactly representable sparse taps without either GPU engine."""
     channels = np.arange(64)
     rows = np.arange(SHAPE[1])[:, None, None]
     columns = np.arange(SHAPE[2])[None, :, None]
-    for layer in range(1, 17):
+    for layer in range(1, layers + 1):
         source = (channels + layer) % 64
         output = x[..., source].copy()
         if layer in (1, 5):
@@ -203,6 +203,8 @@ def _synthetic_reference(x, composition):
                 output += (channels % 3 - 1) * 0.125
             if composition == 'P':
                 np.multiply(output, 0.25 * (channels % 3 + 1), out=output, where=output < 0)
+        if scalar is not None:
+            np.multiply(output, scalar, out=output, where=output < 0)
         x = output
         if layer in LAYERS:
             yield layer, np.ascontiguousarray(x, dtype=np.float16)

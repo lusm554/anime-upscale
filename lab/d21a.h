@@ -3,7 +3,7 @@ class BodyDiagnostic {
  public:
   BodyDiagnostic(const std::vector<at::Tensor>& weights, const std::vector<at::Tensor>& biases,
                  const std::vector<at::Tensor>& slopes, const std::string& shader,
-                 const py::array_t<uint16_t, py::array::c_style>& levels) {
+                 const py::array_t<uint16_t, py::array::c_style>& levels, bool frame_setup_only = false) {
     @autoreleasepool {
       auto device = at::mps::getCurrentMPSStream()->device();
       auto queue = [[device newCommandQueue] autorelease];
@@ -31,6 +31,12 @@ class BodyDiagnostic {
       sources_ = [[NSMutableArray alloc] init];
 
       first_ = [Build(device, weights, biases, slopes, 0, 1, Composition::kPReLU) retain];
+      library_ = frame_setup_only ? [library retain] : nil;
+      if (frame_setup_only) {
+        graphs_ = nil;
+        split_ = nil;
+        return;
+      }
       auto graphs = [NSMutableArray array];
       for (int layers : {1, 2, 4, 8, 16}) {
         for (auto composition : {Composition::kConv, Composition::kBias, Composition::kPReLU}) {
@@ -59,6 +65,7 @@ class BodyDiagnostic {
   }
 
   ~BodyDiagnostic() {
+    [library_ release];
     [sources_ release];
     [split_ release];
     [graphs_ release];
@@ -193,6 +200,8 @@ class BodyDiagnostic {
   }
 
  private:
+  friend class SlopeDiagnostic;
+
   static constexpr NSUInteger kVectorBytes = 4 * sizeof(at::Half);
   static constexpr NSUInteger kRowBytes = kInputWidth * kFeatureChannels * sizeof(at::Half);
   static constexpr NSUInteger kPixelBytes = kFeatureChannels * sizeof(at::Half);
@@ -298,6 +307,7 @@ class BodyDiagnostic {
     return copy ? DenseArray(readback.contents, padded) : py::array_t<uint16_t>();
   }
 
+  id<MTLLibrary> library_;
   id<MTLCommandQueue> queue_;
   NSArray<id<MTLComputePipelineState>>* pipelines_;
   NSArray<id<MTLBuffer>>* buffers_;

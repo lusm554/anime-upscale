@@ -51,6 +51,12 @@ inline void tensor_convolution_contiguous(device half* source,
             const half value = half(accum[i] + float(result[i]));
             result[i] = value >= half(0) ? value : half(value * slope[i]);
         }
+    } else if constexpr (composition == 3) {
+        const half slope = affine[tile * channels];
+        for (int i = 0; i < accum.get_capacity(); ++i) {
+            const half value = half(accum[i] + float(result[i]));
+            result[i] = value >= half(0) ? value : half(value * slope);
+        }
     } else {
         for (int i = 0; i < accum.get_capacity(); ++i) {
             if constexpr (composition == 1) {
