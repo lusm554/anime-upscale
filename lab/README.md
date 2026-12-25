@@ -1,6 +1,6 @@
 # Лаборатория · AnimeVideo v3
 
-Цель — меньше мс на кадр. Две категории качества. [Задача](TASK.md) · [Память](STATE.md) · [Гипотезы](research.md) · [Журнал 01](events/01/retro.jsonl).
+Цель — меньше мс на кадр. Три категории качества. [Задача](TASK.md) · [Память](STATE.md) · [Гипотезы](research.md) · [Журнал 01](events/01/retro.jsonl).
 
 <a id="round24"></a>
 ## 24 · Core ML и Neural Engine
