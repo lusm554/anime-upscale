@@ -7,7 +7,8 @@ inline void tensor_convolution_contiguous(device half* source,
                                           device half* affine,
                                           device half* destination,
                                           uint2 group,
-                                          uint simdgroup) {
+                                          uint simdgroup,
+                                          int affine_rows = 32) {
     constexpr int channels = 64;
     constexpr int padded_width = 642;
     constexpr int tile = 32;
@@ -42,7 +43,7 @@ inline void tensor_convolution_contiguous(device half* source,
     auto bias = multiply.get_destination_cooperative_tensor<Source, Weight, half>();
     auto slope = multiply.get_destination_cooperative_tensor<Source, Weight, half>();
     bias.load(tensor(affine + output_channel, TileExtent{}, strides));
-    slope.load(tensor(affine + tile * channels + output_channel, TileExtent{}, strides));
+    slope.load(tensor(affine + affine_rows * channels + output_channel, TileExtent{}, strides));
     for (int i = 0; i < accum.get_capacity(); ++i) {
         const half value = half(accum[i] + float(bias[i]));
         bias[i] = value >= half(0) ? value : half(value * slope[i]);
