@@ -1,0 +1,10 @@
+{
+  "method": "h21b",
+  "frame": 4,
+  "sha256": "7bb21db1938cf0369b5887c62b5ec099f59bd9f5758c849e3c4b8fed9410744b",
+  "different_pixels": 52417,
+  "different_bytes": 54117,
+  "over_one": 1,
+  "max_error": 2,
+  "mean_error": 0.026098572530864197
+}

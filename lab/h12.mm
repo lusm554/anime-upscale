@@ -66,12 +66,13 @@ class Graph {
   Graph(std::vector<at::Tensor> weights, std::vector<at::Tensor> biases,
         std::vector<at::Tensor> slopes, bool constant_parameters, bool window_input = false,
         GraphSegment segment = GraphSegment::kFull, int begin_layer = 0,
-        int end_layer = kConvolutions) {
+        int end_layer = kConvolutions, bool transpose_interior = false) {
     TORCH_CHECK(weights.size() == kConvolutions && biases.size() == kConvolutions &&
                     slopes.size() == kConvolutions - 1,
                 "H12 requires 18 convolutions and 17 PReLUs");
     @autoreleasepool {
       graph_ = [[[MPSGraph alloc] init] autorelease];
+      MPSShape* feature_shape = @[@1, @(kInputHeight), @(kInputWidth), @(kFeatureChannels)];
       int input_channels = begin_layer ? 64 : (window_input ? 32 : 3);
       MPSShape* input_shape = segment == GraphSegment::kLast
           ? @[@1, @(kInputHeight + 2), @(kInputWidth + 2), @(kFeatureChannels)]
@@ -88,14 +89,18 @@ class Graph {
       for (int layer = start; layer < end; ++layer) {
         int in_channels = layer == 0 ? input_channels : 64;
         int out_channels = layer == kConvolutions - 1 ? 48 : 64;
+        const bool interior = layer > 0 && layer < kConvolutions - 1;
+        const bool transpose = transpose_interior && interior;
+        const int weight_out = transpose ? in_channels : out_channels;
+        const int weight_in = transpose ? out_channels : in_channels;
         // Diagnostic sweeps may crop only the 16 interior filters.
         const auto& filter = weights[layer];
-        TORCH_CHECK(filter.dim() == 4 && filter.size(0) == out_channels &&
-                        filter.size(1) == in_channels, "Expected OIHW weights");
+        TORCH_CHECK(filter.dim() == 4 && filter.size(0) == weight_out &&
+                        filter.size(1) == weight_in, "Expected OIHW weights");
         int height = filter.size(2);
         int width = filter.size(3);
         auto op = layer == 0 ? first_descriptor : descriptor;
-        if (layer > 0 && layer < kConvolutions - 1) {
+        if (interior) {
           TORCH_CHECK((height == 1 || height == 3) && (width == 1 || width == 3),
                       "Unsupported interior filter");
           if (height != 3 || width != 3) op = ConvolutionDescriptor(width / 2, height / 2);
@@ -103,13 +108,18 @@ class Graph {
           int expected = layer == 0 && window_input ? 1 : 3;
           TORCH_CHECK(height == expected && width == expected, "Invalid outer filter");
         }
-        MPSShape* weight_shape = @[@(out_channels), @(in_channels), @(height), @(width)];
+        MPSShape* weight_shape = @[@(weight_out), @(weight_in), @(height), @(width)];
         MPSShape* channel_shape = @[@1, @1, @1, @(out_channels)];
         auto weight = AddParameter(weights[layer], weight_shape, parameters, constant_parameters);
         auto bias = AddParameter(biases[layer], channel_shape, parameters, constant_parameters);
-        current = [graph_ convolution2DWithSourceTensor:current weightsTensor:weight
-                                             descriptor:op
-                                                    name:nil];
+        if (transpose) {
+          current = [graph_ convolutionTranspose2DWithSourceTensor:current weightsTensor:weight
+                                                       outputShape:feature_shape descriptor:op
+                                                              name:nil];
+        } else {
+          current = [graph_ convolution2DWithSourceTensor:current weightsTensor:weight
+                                               descriptor:op name:nil];
+        }
         current = [graph_ additionWithPrimaryTensor:current secondaryTensor:bias name:nil];
         if (layer < kConvolutions - 1) {
           auto slope = AddParameter(slopes[layer], channel_shape, parameters, constant_parameters);
@@ -308,9 +318,10 @@ class Frame {
         const py::array_t<uint16_t, py::array::c_style>& levels,
         const py::array_t<int32_t, py::array::c_style>& horizontal,
         const py::array_t<int32_t, py::array::c_style>& vertical, bool fused_horizontal,
-        bool window_input, bool tensor_body)
+        bool window_input, bool tensor_body, bool transpose_interior)
       : graph_(weights, biases, slopes, true, window_input,
-               tensor_body ? GraphSegment::kFirst : GraphSegment::kFull),
+               tensor_body ? GraphSegment::kFirst : GraphSegment::kFull,
+               0, kConvolutions, transpose_interior),
         fused_horizontal_(fused_horizontal),
         normalize_threads_(window_input ? kInputPixels : kInputBytes) {
     @autoreleasepool {
@@ -502,7 +513,7 @@ PYBIND11_MODULE(_anime_h12, module) {
                           std::vector<at::Tensor>, const std::string&,
                           const py::array_t<uint16_t, py::array::c_style>&,
                           const py::array_t<int32_t, py::array::c_style>&,
-                          const py::array_t<int32_t, py::array::c_style>&, bool, bool, bool>())
+                          const py::array_t<int32_t, py::array::c_style>&, bool, bool, bool, bool>())
       .def("run", &Frame::Run);
   py::class_<StageProfile>(module, "StageProfile")
       .def(py::init<Frame&, std::vector<at::Tensor>, std::vector<at::Tensor>,
