@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="606" viewBox="0 0 1020 606" role="img" aria-labelledby="title desc">
+<title id="title">PReLU на восьми слоях · изменение времени GPU</title>
+<desc id="desc">Точки показывают среднее изменение времени, серые отрезки — симметричный ориентир шума по A/A. Вправо — дольше.</desc>
+<rect width="1020" height="606" rx="20" fill="#101c2a"/>
+<g font-family="Arial, sans-serif">
+<text x="34" y="46" font-size="25" font-weight="700" text-anchor="start" fill="#e8f2fe">PReLU на восьми слоях  ·  изменение времени GPU, мс</text>
+<text x="34" y="78" font-size="16" font-weight="400" text-anchor="start" fill="#afc4d8">Среднее за 16 блоков  /  серый отрезок — ± P95 модуля разницы в A/A</text>
+<path d="M607.00 116 L607.00 515" stroke="#63809d" stroke-width="1" stroke-linecap="round"/>
+<text x="412" y="108" font-size="14" font-weight="400" text-anchor="middle" fill="#afc4d8">← быстрее</text>
+<text x="607" y="108" font-size="14" font-weight="400" text-anchor="middle" fill="#afc4d8">0</text>
+<text x="802" y="108" font-size="14" font-weight="400" text-anchor="middle" fill="#afc4d8">медленнее →</text>
+<text x="895" y="108" font-size="14" font-weight="400" text-anchor="middle" fill="#afc4d8">Δ, мс</text>
+<text x="964" y="108" font-size="14" font-weight="400" text-anchor="middle" fill="#afc4d8">Знак</text>
+<text x="32" y="149" font-size="17" font-weight="700" text-anchor="start" fill="#ffb579">TensorBody · штатный PReLU</text>
+<path d="M523.33 144 L690.67 144" stroke="#526881" stroke-width="10" stroke-linecap="round"/>
+<path d="M607.00 144 L810.74 144" stroke="#ffb579" stroke-width="2" stroke-linecap="round"/>
+<circle cx="810.74" cy="144" r="6" fill="#ffb579" stroke="#ffb579" stroke-width="2"/>
+<text x="895" y="150" font-size="17" font-weight="700" text-anchor="middle" fill="#ffb579">+0,309</text>
+<text x="964" y="150" font-size="16" font-weight="400" text-anchor="middle" fill="#e8f2fe">16/16</text>
+<text x="50" y="197" font-size="16" font-weight="400" text-anchor="start" fill="#e8f2fe">Скаляр 1 вместо пропуска PReLU</text>
+<path d="M514.80 192 L699.20 192" stroke="#526881" stroke-width="10" stroke-linecap="round"/>
+<path d="M607.00 192 L614.89 192" stroke="#ffb579" stroke-width="2" stroke-linecap="round"/>
+<circle cx="614.89" cy="192" r="6" fill="#101c2a" stroke="#ffb579" stroke-width="2"/>
+<text x="895" y="198" font-size="17" font-weight="700" text-anchor="middle" fill="#ffb579">+0,012</text>
+<text x="964" y="198" font-size="16" font-weight="400" text-anchor="middle" fill="#e8f2fe">12/16</text>
+<text x="50" y="245" font-size="16" font-weight="400" text-anchor="start" fill="#e8f2fe">Плитка единиц вместо скаляра</text>
+<path d="M560.27 240 L653.73 240" stroke="#526881" stroke-width="10" stroke-linecap="round"/>
+<path d="M607.00 240 L808.38 240" stroke="#ffb579" stroke-width="2" stroke-linecap="round"/>
+<circle cx="808.38" cy="240" r="6" fill="#ffb579" stroke="#ffb579" stroke-width="2"/>
+<text x="895" y="246" font-size="17" font-weight="700" text-anchor="middle" fill="#ffb579">+0,305</text>
+<text x="964" y="246" font-size="16" font-weight="400" text-anchor="middle" fill="#e8f2fe">16/16</text>
+<text x="50" y="293" font-size="16" font-weight="400" text-anchor="start" fill="#e8f2fe">Штатные значения вместо единиц</text>
+<path d="M580.67 288 L633.33 288" stroke="#526881" stroke-width="10" stroke-linecap="round"/>
+<path d="M607.00 288 L601.47 288" stroke="#ffb579" stroke-width="2" stroke-linecap="round"/>
+<circle cx="601.47" cy="288" r="6" fill="#101c2a" stroke="#ffb579" stroke-width="2"/>
+<text x="895" y="294" font-size="17" font-weight="700" text-anchor="middle" fill="#ffb579">-0,008</text>
+<text x="964" y="294" font-size="16" font-weight="400" text-anchor="middle" fill="#e8f2fe">9/16</text>
+<text x="32" y="371" font-size="17" font-weight="700" text-anchor="start" fill="#60d8c5">MPSGraph · штатный PReLU</text>
+<path d="M567.20 366 L646.80 366" stroke="#526881" stroke-width="10" stroke-linecap="round"/>
+<path d="M607.00 366 L612.35 366" stroke="#60d8c5" stroke-width="2" stroke-linecap="round"/>
+<circle cx="612.35" cy="366" r="6" fill="#101c2a" stroke="#60d8c5" stroke-width="2"/>
+<text x="895" y="372" font-size="17" font-weight="700" text-anchor="middle" fill="#60d8c5">+0,008</text>
+<text x="964" y="372" font-size="16" font-weight="400" text-anchor="middle" fill="#e8f2fe">10/16</text>
+<text x="50" y="419" font-size="16" font-weight="400" text-anchor="start" fill="#e8f2fe">Единицы через входы графа</text>
+<path d="M573.70 414 L640.30 414" stroke="#526881" stroke-width="10" stroke-linecap="round"/>
+<path d="M607.00 414 L615.95 414" stroke="#60d8c5" stroke-width="2" stroke-linecap="round"/>
+<circle cx="615.95" cy="414" r="6" fill="#101c2a" stroke="#60d8c5" stroke-width="2"/>
+<text x="895" y="420" font-size="17" font-weight="700" text-anchor="middle" fill="#60d8c5">+0,014</text>
+<text x="964" y="420" font-size="16" font-weight="400" text-anchor="middle" fill="#e8f2fe">10/16</text>
+<text x="50" y="467" font-size="16" font-weight="400" text-anchor="start" fill="#e8f2fe">Штатные значения вместо единиц</text>
+<path d="M568.55 462 L645.45 462" stroke="#526881" stroke-width="10" stroke-linecap="round"/>
+<path d="M607.00 462 L598.22 462" stroke="#60d8c5" stroke-width="2" stroke-linecap="round"/>
+<circle cx="598.22" cy="462" r="6" fill="#101c2a" stroke="#60d8c5" stroke-width="2"/>
+<text x="895" y="468" font-size="17" font-weight="700" text-anchor="middle" fill="#60d8c5">-0,013</text>
+<text x="964" y="468" font-size="16" font-weight="400" text-anchor="middle" fill="#e8f2fe">9/16</text>
+<text x="50" y="515" font-size="16" font-weight="400" text-anchor="start" fill="#e8f2fe">Константы вместо входов графа</text>
+<path d="M566.10 510 L647.90 510" stroke="#526881" stroke-width="10" stroke-linecap="round"/>
+<path d="M607.00 510 L612.18 510" stroke="#60d8c5" stroke-width="2" stroke-linecap="round"/>
+<circle cx="612.18" cy="510" r="6" fill="#101c2a" stroke="#60d8c5" stroke-width="2"/>
+<text x="895" y="516" font-size="17" font-weight="700" text-anchor="middle" fill="#60d8c5">+0,008</text>
+<text x="964" y="516" font-size="16" font-weight="400" text-anchor="middle" fill="#e8f2fe">11/16</text>
+<path d="M30.00 327 L990.00 327" stroke="#38536c" stroke-width="1" stroke-linecap="round"/>
+<text x="33" y="554" font-size="16" font-weight="400" text-anchor="start" fill="#afc4d8">Закрашенная точка — эффект прошёл порог A/A и проверку знака. Справа — число блоков</text>
+<text x="33" y="579" font-size="16" font-weight="400" text-anchor="start" fill="#afc4d8">с тем же знаком, что и среднее. Первая строка каждой группы — суммарный эффект.</text>
+</g></svg>
