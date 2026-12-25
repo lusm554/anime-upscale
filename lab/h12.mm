@@ -286,13 +286,14 @@ class TensorBody {
   TensorBody(id<MTLDevice> device, id<MTLCommandQueue> queue, id<MTLLibrary> library,
              NSUInteger feature_bytes, const std::vector<at::Tensor>& weights,
              const std::vector<at::Tensor>& biases, const std::vector<at::Tensor>& slopes,
-             NSString* kernel = @"tensor_convolution") {
+             NSString* kernel = @"tensor_convolution", NSUInteger compact_layers = 0) {
     auto pipeline = CompileKernel(device, library, kernel);
     TORCH_CHECK(pipeline.threadExecutionWidth == 32 &&
                     pipeline.maxTotalThreadsPerThreadgroup >= kTensorGroupThreads,
                 "H17 requires four 32-lane SIMD groups per threadgroup");
     auto scratch = Allocate(device, feature_bytes, MTLResourceStorageModePrivate);
     auto buffers = [NSMutableArray arrayWithCapacity:2 * (kConvolutions - 2)];
+    auto compact_buffers = [NSMutableArray arrayWithCapacity:compact_layers];
     for (int layer = 1; layer < kConvolutions - 1; ++layer) {
       auto packed = weights[layer].permute({2, 3, 1, 0}).contiguous();
       auto weight = Allocate(device, packed.nbytes(), MTLResourceStorageModeShared);
@@ -307,6 +308,13 @@ class TensorBody {
       }
       [buffers addObject:weight];
       [buffers addObject:affine];
+      if (static_cast<NSUInteger>(layer) <= compact_layers) {
+        // One bias tile followed by a single row of the original slopes.
+        auto compact = Allocate(device, (kTensorTile + 1) * row_bytes,
+                                MTLResourceStorageModeShared);
+        std::memcpy(compact.contents, rows, compact.length);
+        [compact_buffers addObject:compact];
+      }
     }
     // The kernels write only interior pixels. This border stays zero across frames.
     auto command = [queue commandBuffer];
@@ -320,9 +328,11 @@ class TensorBody {
     pipeline_ = [pipeline retain];
     scratch_ = [scratch retain];
     parameters_ = [buffers copy];
+    compact_affines_ = compact_layers ? [compact_buffers copy] : nil;
   }
 
   ~TensorBody() {
+    [compact_affines_ release];
     [parameters_ release];
     [scratch_ release];
     [pipeline_ release];
@@ -335,6 +345,12 @@ class TensorBody {
 
   id<MTLBuffer> Scratch() const { return scratch_; }
 
+  NSUInteger WeightBytes(NSUInteger layer) const { return parameters_[2 * layer].length; }
+
+  NSUInteger AffineBytes(NSUInteger layer, bool compact) const {
+    return (compact ? compact_affines_[layer] : parameters_[2 * layer + 1]).length;
+  }
+
   void SetSlope(NSUInteger layer, const at::Half* values) const {
     constexpr NSUInteger row_bytes = kFeatureChannels * sizeof(at::Half);
     auto* affine = static_cast<char*>(parameters_[2 * layer + 1].contents);
@@ -344,13 +360,14 @@ class TensorBody {
   }
 
   id<MTLBuffer> EncodePrefix(id<MTLComputeCommandEncoder> encoder, id<MTLBuffer> padded,
-                             NSUInteger layers, id<MTLComputePipelineState> pipeline = nil) const {
+                             NSUInteger layers, id<MTLComputePipelineState> pipeline = nil,
+                             bool compact = false) const {
     if (!pipeline) pipeline = pipeline_;
     auto source = padded;
     auto destination = scratch_;
     for (NSUInteger layer = 0; layer < layers; ++layer) {
-      Bind(encoder, pipeline,
-           {source, parameters_[2 * layer], parameters_[2 * layer + 1], destination});
+      auto affine = compact ? compact_affines_[layer] : parameters_[2 * layer + 1];
+      Bind(encoder, pipeline, {source, parameters_[2 * layer], affine, destination});
       [encoder dispatchThreadgroups:MTLSizeMake(kInputWidth / 64, kInputHeight, 1)
               threadsPerThreadgroup:MTLSizeMake(kTensorGroupThreads, 1, 1)];
       [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
@@ -556,6 +573,7 @@ class Frame {
 #include "profile_h14.h"
 #include "d21a.h"
 #include "d22a.h"
+#include "d23a.h"
 
 }  // namespace
 
@@ -588,4 +606,10 @@ PYBIND11_MODULE(_anime_h12, module) {
                     std::vector<at::Tensor>, const std::string&,
                     const py::array_t<uint16_t, py::array::c_style>&>())
       .def("run", &SlopeDiagnostic::Run);
+  py::class_<CompactSlopeDiagnostic, BodyDiagnostic>(module, "CompactSlopeDiagnostic")
+      .def(py::init<std::vector<at::Tensor>, std::vector<at::Tensor>,
+                    std::vector<at::Tensor>, const std::string&,
+                    const py::array_t<uint16_t, py::array::c_style>&>())
+      .def("run", &CompactSlopeDiagnostic::Run)
+      .def("buffer_bytes", &CompactSlopeDiagnostic::BufferBytes);
 }

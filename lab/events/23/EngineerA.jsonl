@@ -1,0 +1,2 @@
+{"utc": "2026-12-25T06:07:47.495957+00:00", "iteration": "23", "role": "EngineerA", "kind": "start", "target": null, "message": "D23A / реализация компактных slope и контроль TP", "artifact": null, "head": "d7b07677938aba3cb459cdffa10f94afc4d51b17"}
+{"utc": "2026-12-25T06:10:54.393343+00:00", "iteration": "23", "role": "EngineerA", "kind": "hypothesis", "target": null, "message": "D23A / TP и TC делят веса и scratch, affine 8192→4224 Б; тесты расписания и порога 4/4", "artifact": null, "head": "d7b07677938aba3cb459cdffa10f94afc4d51b17"}

@@ -201,6 +201,7 @@ class BodyDiagnostic {
 
  private:
   friend class SlopeDiagnostic;
+  friend class CompactSlopeDiagnostic;
 
   static constexpr NSUInteger kVectorBytes = 4 * sizeof(at::Half);
   static constexpr NSUInteger kRowBytes = kInputWidth * kFeatureChannels * sizeof(at::Half);

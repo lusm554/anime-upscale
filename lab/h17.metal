@@ -57,6 +57,16 @@ inline void tensor_convolution_contiguous(device half* source,
             const half value = half(accum[i] + float(result[i]));
             result[i] = value >= half(0) ? value : half(value * slope);
         }
+    } else if constexpr (composition == 4) {
+        for (int i = 0; i < result.get_capacity(); ++i) {
+            if (result.is_valid_element(i)) {
+                // The first tensor coordinate is the output channel within this tile.
+                const int column = result.get_multidimensional_index(i)[0];
+                const half slope = affine[tile * channels + output_channel + column];
+                const half value = half(accum[i] + float(result[i]));
+                result[i] = value >= half(0) ? value : half(value * slope);
+            }
+        }
     } else {
         for (int i = 0; i < accum.get_capacity(); ++i) {
             if constexpr (composition == 1) {
