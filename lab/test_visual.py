@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 from pathlib import Path
 import unittest
 
@@ -63,3 +64,18 @@ class VisualTest(unittest.TestCase):
         pair[1]['sha256'][2] = 'changed'
         with self.assertRaises(ValueError):
             screen.decide(*args, reports)
+
+    def test_metric_smoke_with_local_weights(self):
+        if not os.environ.get('VL_METRIC_TEST'):
+            self.skipTest('Opt in with VL_METRIC_TEST=1 and cached AlexNet weights')
+        score = visual._metrics()
+        rgb = np.zeros((96, 96, 3), dtype=np.uint8)
+        same, _ = score(rgb, rgb)
+        self.assertIsNone(same['psnr_db'])
+        self.assertEqual(same['ssim'], 1)
+        self.assertEqual(same['lpips'], 0)
+        shifted, delta = score(rgb, rgb + 1)
+        self.assertAlmostEqual(shifted['psnr_db'], 48.1308036086791)
+        self.assertGreater(shifted['lpips'], 0)
+        self.assertLess(shifted['ssim'], 1)
+        self.assertTrue((delta == -1).all())

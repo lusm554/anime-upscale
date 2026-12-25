@@ -1,0 +1,114 @@
+{
+  "method": "h26b",
+  "limits": {
+    "max_error": 5,
+    "psnr_db": 50.0,
+    "ssim": 0.999,
+    "lpips": 0.001,
+    "temporal_rmse": 0.8063808033429367
+  },
+  "frames": [
+    {
+      "frame": 1,
+      "sha256": "34a3a4036b15761e77e2656f2d9fc900e5bcad7073315ec34b10a99934ff838a",
+      "reference_sha256": "77a890817cc6b9fc682c7ea373fb98ffefa1447a1cf5724f0c3f7f606a180919",
+      "max_error": 43,
+      "psnr_db": 42.53527735336587,
+      "ssim": 0.9921921511997011,
+      "lpips": 0.010657846927642822
+    },
+    {
+      "frame": 2,
+      "sha256": "046d8d53048361ccdfcc8fa9d3c9f24343ff5504454649c38247c83aa1601944",
+      "reference_sha256": "78d0bd603b4e7f8f9673bbfed8c84498a0f17e102fb3afcf51a0d1e131df61ec",
+      "max_error": 57,
+      "psnr_db": 39.28477112408276,
+      "ssim": 0.9916992162312642,
+      "lpips": 0.019697006791830063
+    },
+    {
+      "frame": 3,
+      "sha256": "5a84c6855a5eed6dc3cff6bd56f5c4ced6513a0bc1d52a3e8d1a2d3710244264",
+      "reference_sha256": "0316bcfa17b0686e9e516cd4c63108614c87a311c4acda9b62bf289e463e7e8b",
+      "max_error": 41,
+      "psnr_db": 40.6680130389813,
+      "ssim": 0.9928402172257624,
+      "lpips": 0.007985739037394524
+    },
+    {
+      "frame": 4,
+      "sha256": "8eba6ccaa2bdf01e59cf37efc4a6def432b05e92dc8e18235dd53e325604ea3b",
+      "reference_sha256": "3d59439360de8609f78587d2bbbd1ba9b812e7d63498a737bea351cc46018fa0",
+      "max_error": 66,
+      "psnr_db": 34.588967337613575,
+      "ssim": 0.981826581643744,
+      "lpips": 0.0176744032651186
+    },
+    {
+      "frame": 5,
+      "sha256": "d7312c64e9a7d51438845d88e65a1662c21e0b2f8f145f0554fe418019e17df3",
+      "reference_sha256": "a9e88cd0ae8be7a766b42a7b3dd594604ebba7b53b0ff21ca378d71c011e75ae",
+      "max_error": 103,
+      "psnr_db": 36.97676898942821,
+      "ssim": 0.9920074568378938,
+      "lpips": 0.007813798263669014
+    },
+    {
+      "frame": 6,
+      "sha256": "7c2432dd75d01f6887714a693f47c7eb71f567a0003f7a0800463374951a738b",
+      "reference_sha256": "8d5018beef1a9e573291010c6b0181c81c9ec6a1a9fe78db028b8e10b9322fef",
+      "max_error": 63,
+      "psnr_db": 38.59399629779077,
+      "ssim": 0.9914637610569871,
+      "lpips": 0.010999862104654312
+    },
+    {
+      "frame": 7,
+      "sha256": "8caffe961715c096d5c132a8511cc034546fec9a432572dd64fdc1a05e53b29e",
+      "reference_sha256": "6df29a57069a98cd56d3b56412bca0242f189b63529c7043f11cfcff07947ac5",
+      "max_error": 67,
+      "psnr_db": 39.496981156983956,
+      "ssim": 0.9925154884957599,
+      "lpips": 0.007083248812705278
+    },
+    {
+      "frame": 8,
+      "sha256": "774c645c908f4722ad667520b5a046152ca09fb160de423fbfb2ca0494ec9abc",
+      "reference_sha256": "83d6345eb454e6b0f844b447f76ae27d3eb3b921e69fda4b6b9df040a2aaa903",
+      "max_error": 34,
+      "psnr_db": 40.81644292129887,
+      "ssim": 0.9909202351421054,
+      "lpips": 0.009145164862275124
+    },
+    {
+      "frame": 9,
+      "sha256": "b9d358c7e9d53a43bd59ff519699cf456c25698c6f696e44d0b79d7ef6b8d52e",
+      "reference_sha256": "b76348d183a43eac7b01b632595a9cf9d51878ff1cd16b2148652aaf5f0126db",
+      "max_error": 63,
+      "psnr_db": 43.9432213957502,
+      "ssim": 0.9914650520115943,
+      "lpips": 0.013793447986245155
+    },
+    {
+      "frame": 10,
+      "sha256": "bf34cb5b55f4c9d5f7191630d14dc398d9e6550a6ee046b6f16dc923521ced6b",
+      "reference_sha256": "f3be643ee6351d61505a94af289e5d3ae7439e4022ca2614d12297330e92381a",
+      "max_error": 34,
+      "psnr_db": 42.41093001621415,
+      "ssim": 0.9913910021520481,
+      "lpips": 0.01161155290901661
+    }
+  ],
+  "probe": {
+    "sha256": "b0efe061ec941a1c52ef7b4d418087f1b7a1f99d26577094808082ba3d1c554e",
+    "reference_sha256": "e063c07a955973bcd468163c96edac06876d64b03aede4fd8766a072aa7aa0bc",
+    "max_error": 43,
+    "psnr_db": 42.539483728819405,
+    "ssim": 0.9922200929105932,
+    "lpips": 0.010420364327728748
+  },
+  "video": [],
+  "lpips_model": "alex-v0.1",
+  "ssim_window": "RGB Gaussian sigma=1.5 population",
+  "accepted": false
+}

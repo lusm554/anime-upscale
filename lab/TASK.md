@@ -37,7 +37,9 @@ Real-ESRGAN AnimeVideo v3. Exact и Near-lossless · веса те же. Visuall
 export VL_DEPS="$PWD/local-run/vl25" TORCH_HOME="$PWD/local-run/vl-torch"
 uv pip install --python .venv/bin/python --no-deps --target "$VL_DEPS" -r lab/requirements-vl.txt
 export PYTHONPATH="$VL_DEPS:$PWD"
-.venv/bin/python lab/screen.py "$WEIGHTS" lab/results/25/a h26a 0 --visual
+VL_METRIC_TEST=1 .venv/bin/python lab/gpu_queue.py .venv/bin/python -m unittest discover -s lab -p test_visual.py
+# В ветке кандидата H26a, новый каталог замеров
+.venv/bin/python lab/screen.py "$WEIGHTS" local-run/check-h26a h26a 0 --visual
 ```
 
 ## С 18 · Near-lossless

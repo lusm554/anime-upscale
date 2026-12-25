@@ -1,0 +1,10 @@
+{
+  "method": "h26b",
+  "frame": 4,
+  "sha256": "8eba6ccaa2bdf01e59cf37efc4a6def432b05e92dc8e18235dd53e325604ea3b",
+  "reference_sha256": "3d59439360de8609f78587d2bbbd1ba9b812e7d63498a737bea351cc46018fa0",
+  "max_error": 66,
+  "psnr_db": 34.588967337613575,
+  "ssim": 0.981826581643744,
+  "lpips": 0.0176744032651186
+}
