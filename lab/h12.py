@@ -99,12 +99,14 @@ def build_body(body: torch.nn.Sequential, *, constant_parameters: bool = False):
 def build_frame(body: torch.nn.Sequential, shader: str,
                 horizontal: np.ndarray, vertical: np.ndarray, *,
                 fused_horizontal: bool = False, window_input: bool = False,
-                tensor_body: str | None = None):
+                tensor_body: str | None = None, nchw: bool = False):
     """Build the synchronous Metal frame executor."""
     if fused_horizontal and window_input:
         raise ValueError('Fused horizontal kernel requires a packed RGB skip')
     if tensor_body and window_input:
         raise ValueError('TensorOps body requires the 3×3 input convolution')
+    if nchw and tensor_body:
+        raise ValueError('NCHW requires the full graph')
     bridge = _load_bridge()
     # Use the same byte conversion and FP16 MPS division as H13.
     levels = torch.arange(256, dtype=torch.uint8).to('mps', dtype=torch.float16)
@@ -126,4 +128,4 @@ def build_frame(body: torch.nn.Sequential, shader: str,
             shader += Path(__file__).with_name('h18.metal').read_text(encoding='utf-8')
     return bridge.Frame(weights, biases, slopes, shader,
                         levels.view(np.uint16), horizontal, vertical,
-                        fused_horizontal, window_input, bool(tensor_body)).run
+                        fused_horizontal, window_input, bool(tensor_body), nchw).run

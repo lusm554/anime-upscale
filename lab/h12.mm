@@ -51,13 +51,14 @@ MPSGraphTensorData* TensorData(const at::Tensor& tensor, MPSShape* shape,
                dataType:MPSDataTypeFloat16] autorelease];
 }
 
-MPSGraphConvolution2DOpDescriptor* ConvolutionDescriptor(int pad_x, int pad_y) {
+MPSGraphConvolution2DOpDescriptor* ConvolutionDescriptor(
+    int pad_x, int pad_y, MPSGraphTensorNamedDataLayout layout) {
   return [MPSGraphConvolution2DOpDescriptor
       descriptorWithStrideInX:1 strideInY:1 dilationRateInX:1 dilationRateInY:1
                        groups:1 paddingLeft:pad_x paddingRight:pad_x
                     paddingTop:pad_y paddingBottom:pad_y
                  paddingStyle:MPSGraphPaddingStyleExplicit
-                   dataLayout:MPSGraphTensorNamedDataLayoutNHWC
+                   dataLayout:layout
                 weightsLayout:MPSGraphTensorNamedDataLayoutOIHW];
 }
 
@@ -66,7 +67,7 @@ class Graph {
   Graph(std::vector<at::Tensor> weights, std::vector<at::Tensor> biases,
         std::vector<at::Tensor> slopes, bool constant_parameters, bool window_input = false,
         GraphSegment segment = GraphSegment::kFull, int begin_layer = 0,
-        int end_layer = kConvolutions) {
+        int end_layer = kConvolutions, bool nchw = false) : nchw_(nchw) {
     TORCH_CHECK(weights.size() == kConvolutions && biases.size() == kConvolutions &&
                     slopes.size() == kConvolutions - 1,
                 "H12 requires 18 convolutions and 17 PReLUs");
@@ -79,10 +80,15 @@ class Graph {
       input_ = [graph_ placeholderWithShape:input_shape
                                   dataType:MPSDataTypeFloat16 name:nil];
       MPSGraphTensor* current = input_;
+      if (nchw_) {
+        current = [graph_ transposeTensor:current permutation:@[@0, @3, @1, @2] name:nil];
+      }
+      auto layout = nchw_ ? MPSGraphTensorNamedDataLayoutNCHW
+                          : MPSGraphTensorNamedDataLayoutNHWC;
       NSMutableDictionary* parameters = [NSMutableDictionary dictionary];
       int pad = segment == GraphSegment::kLast ? 0 : 1;
-      auto descriptor = ConvolutionDescriptor(pad, pad);
-      auto first_descriptor = window_input ? ConvolutionDescriptor(0, 0) : descriptor;
+      auto descriptor = ConvolutionDescriptor(pad, pad, layout);
+      auto first_descriptor = window_input ? ConvolutionDescriptor(0, 0, layout) : descriptor;
       int start = segment == GraphSegment::kLast ? kConvolutions - 1 : begin_layer;
       int end = segment == GraphSegment::kFirst ? 1 : end_layer;
       for (int layer = start; layer < end; ++layer) {
@@ -98,13 +104,14 @@ class Graph {
         if (layer > 0 && layer < kConvolutions - 1) {
           TORCH_CHECK((height == 1 || height == 3) && (width == 1 || width == 3),
                       "Unsupported interior filter");
-          if (height != 3 || width != 3) op = ConvolutionDescriptor(width / 2, height / 2);
+          if (height != 3 || width != 3) op = ConvolutionDescriptor(width / 2, height / 2, layout);
         } else {
           int expected = layer == 0 && window_input ? 1 : 3;
           TORCH_CHECK(height == expected && width == expected, "Invalid outer filter");
         }
         MPSShape* weight_shape = @[@(out_channels), @(in_channels), @(height), @(width)];
-        MPSShape* channel_shape = @[@1, @1, @1, @(out_channels)];
+        MPSShape* channel_shape = nchw_ ? @[@1, @(out_channels), @1, @1]
+                                       : @[@1, @1, @1, @(out_channels)];
         auto weight = AddParameter(weights[layer], weight_shape, parameters, constant_parameters);
         auto bias = AddParameter(biases[layer], channel_shape, parameters, constant_parameters);
         current = [graph_ convolution2DWithSourceTensor:current weightsTensor:weight
@@ -115,6 +122,9 @@ class Graph {
           auto slope = AddParameter(slopes[layer], channel_shape, parameters, constant_parameters);
           current = [graph_ leakyReLUWithTensor:current alphaTensor:slope name:nil];
         }
+      }
+      if (nchw_) {
+        current = [graph_ transposeTensor:current permutation:@[@0, @2, @3, @1] name:nil];
       }
       if (segment == GraphSegment::kFirst) {
         current = [graph_ padTensor:current withPaddingMode:MPSGraphPaddingModeConstant
@@ -159,9 +169,18 @@ class Graph {
   MPSGraphExecutable* Compile(id<MTLDevice> device) const {
     auto* type = [[[MPSGraphShapedType alloc] initWithShape:input_.shape
                                                 dataType:MPSDataTypeFloat16] autorelease];
+    MPSGraphCompilationDescriptor* descriptor = nil;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
+    if (nchw_) {
+      if (@available(macOS 27.0, *)) {
+        descriptor = [[[MPSGraphCompilationDescriptor alloc] init] autorelease];
+        [descriptor disableAutoLayoutConversion];
+      }
+    }
+#endif
     return [graph_ compileWithDevice:[MPSGraphDevice deviceWithMTLDevice:device]
                                feeds:@{input_: type} targetTensors:@[output_]
-                    targetOperations:nil compilationDescriptor:nil];
+                    targetOperations:nil compilationDescriptor:descriptor];
   }
 
   MPSShape* InputShape() const { return input_.shape; }
@@ -187,6 +206,7 @@ class Graph {
   std::vector<at::Tensor> weights_;
   std::vector<at::Tensor> biases_;
   std::vector<at::Tensor> slopes_;
+  const bool nchw_;
   MPSGraph* graph_;
   MPSGraphTensor* input_;
   MPSGraphTensor* output_;
@@ -308,9 +328,10 @@ class Frame {
         const py::array_t<uint16_t, py::array::c_style>& levels,
         const py::array_t<int32_t, py::array::c_style>& horizontal,
         const py::array_t<int32_t, py::array::c_style>& vertical, bool fused_horizontal,
-        bool window_input, bool tensor_body)
+        bool window_input, bool tensor_body, bool nchw)
       : graph_(weights, biases, slopes, true, window_input,
-               tensor_body ? GraphSegment::kFirst : GraphSegment::kFull),
+               tensor_body ? GraphSegment::kFirst : GraphSegment::kFull,
+               0, kConvolutions, nchw),
         fused_horizontal_(fused_horizontal),
         normalize_threads_(window_input ? kInputPixels : kInputBytes) {
     @autoreleasepool {
@@ -502,7 +523,7 @@ PYBIND11_MODULE(_anime_h12, module) {
                           std::vector<at::Tensor>, const std::string&,
                           const py::array_t<uint16_t, py::array::c_style>&,
                           const py::array_t<int32_t, py::array::c_style>&,
-                          const py::array_t<int32_t, py::array::c_style>&, bool, bool, bool>())
+                          const py::array_t<int32_t, py::array::c_style>&, bool, bool, bool, bool>())
       .def("run", &Frame::Run);
   py::class_<StageProfile>(module, "StageProfile")
       .def(py::init<Frame&, std::vector<at::Tensor>, std::vector<at::Tensor>,

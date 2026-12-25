@@ -1,4 +1,4 @@
-"""Check tiled TensorOps convolutions and zero borders on synthetic RGB."""
+"""Check alternate convolutions and zero borders on synthetic RGB."""
 
 import os
 import unittest
@@ -52,9 +52,13 @@ class TensorFrameTest(unittest.TestCase):
         rgb = np.random.default_rng(17).integers(0, 2, (480, 640, 3), dtype=np.uint8)
         rgb *= 255
         expected = baseline(rgb)
-        for method in ('h17', 'h18'):
+        for method in ('h17', 'h18', 'h21a'):
             with self.subTest(method=method):
-                actual = h12.build_frame(body, shader, horizontal, vertical, tensor_body=method)
+                actual = h12.build_frame(
+                    body, shader, horizontal, vertical,
+                    tensor_body=method if method in ('h17', 'h18') else None,
+                    nchw=method == 'h21a',
+                )
                 probe = rgb.copy()
                 np.testing.assert_array_equal(actual(probe), expected)
                 if method == 'h18':
