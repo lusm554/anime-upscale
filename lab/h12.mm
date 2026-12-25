@@ -88,11 +88,16 @@ class Graph {
       int pad = segment == GraphSegment::kLast ? 0 : 1;
       auto descriptor = ConvolutionDescriptor(pad, pad);
       auto first_descriptor = window_input ? ConvolutionDescriptor(0, 0) : descriptor;
+      const int first_channels = weights[0].size(0);
+      TORCH_CHECK(first_channels == 64 ||
+                      (first_channels == 32 && segment == GraphSegment::kFull &&
+                       !window_input && begin_layer == 0 && end_layer == kConvolutions),
+                  "Expected 64 first channels or a narrow full graph");
       int start = segment == GraphSegment::kLast ? kConvolutions - 1 : begin_layer;
       int end = segment == GraphSegment::kFirst ? 1 : end_layer;
       for (int layer = start; layer < end; ++layer) {
-        int in_channels = layer == 0 ? input_channels : 64;
-        int out_channels = layer == kConvolutions - 1 ? 48 : 64;
+        int in_channels = layer == 0 ? input_channels : (layer == 1 ? first_channels : 64);
+        int out_channels = layer == 0 ? first_channels : (layer == kConvolutions - 1 ? 48 : 64);
         // Diagnostic sweeps may crop only the 16 interior filters.
         const auto& filter = weights[layer];
         TORCH_CHECK(filter.dim() == 4 && filter.size(0) == out_channels &&

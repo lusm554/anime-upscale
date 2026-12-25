@@ -106,15 +106,21 @@ def normalization_levels() -> np.ndarray:
 def build_frame(body: torch.nn.Sequential, shader: str,
                 horizontal: np.ndarray, vertical: np.ndarray, *,
                 fused_horizontal: bool = False, window_input: bool = False,
-                tensor_body: str | None = None, return_executor: bool = False):
+                tensor_body: str | None = None, return_executor: bool = False,
+                narrow_first_layer: bool = False):
     """Build the synchronous Metal frame executor."""
     if fused_horizontal and window_input:
         raise ValueError('Fused horizontal kernel requires a packed RGB skip')
     if tensor_body and window_input:
         raise ValueError('TensorOps body requires the 3×3 input convolution')
+    if narrow_first_layer and (window_input or tensor_body):
+        raise ValueError('Narrow first layer requires the full 3×3 graph')
     bridge = _load_bridge()
     levels = normalization_levels()
     weights, biases, slopes = _parameters(body, True)
+    if narrow_first_layer:
+        from lab import h26b
+        h26b.narrow_input_pair(weights, biases, slopes)
     if window_input:
         # Match the Metal window order: row, column, then RGB channel.
         taps = weights[0].permute(0, 2, 3, 1).reshape(64, 27)
