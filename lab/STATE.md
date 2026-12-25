@@ -1,5 +1,14 @@
 # Память команды
 
+## 24 · Core ML · H14 и H8 прежние. GPU свободен.
+
+[План](research-24.md) · [Сводка](README.md#round24) · [Проверка](results/24/a/review.md) · [Трассы](results/24/README.md) · [Журнал](events/24/)
+
+- Researcher c8f2bba · EngineerA c0344d3 и 13936da · VerifierA e79f29a. 53 параметра FP16 сверены побитно. 800 вызовов. CLI 2/2, lab 56/56 с тестами трасс.
+- Прогноз неизвестен. H14 13,803 мс. CPU_AND_GPU 33,021 и ALL 33,154, RGB до 1. CPU_AND_NE 51,514, RGB до 2 на 8 кадрах и пробе. H14 быстрее в 4/4 блоках против каждого. Отбор не открыт.
+- Instruments отдельно · N 60/60 ANE Prediction. G/A видны MpsGraphInference на GPU. На G до predict 0,865 мс, predict 18,435, далее 13,721. Нативный FP16 и передачу в Metal отдельно не измеряли. Оценка энергии ANE0 непригодна.
+- Старт → решение 13 мин 29 с. Диагностика. Токены и стоимость недоступны.
+
 ## 23 · Компактные slope · H14 и H8 прежние. GPU свободен.
 
 [План](research-23.md) · [Сводка](README.md#round23) · [Проверка](results/23/a/review.md) · [Журнал](events/23/)

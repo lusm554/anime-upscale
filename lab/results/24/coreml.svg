@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="470" viewBox="0 0 1000 470" role="img" aria-labelledby="title desc">
+<title id="title">H14 и Core ML · полная задержка кадра</title>
+<desc id="desc">Три режима Core ML с вызовом из Python. Измерена задержка от RGB8 на входе до готового RGB8 на CPU. У H14 показано только полное время.</desc>
+<rect width="1000" height="470" rx="18" fill="#101c2a"/>
+<g font-family="Arial, sans-serif">
+<text x="34" y="44" font-size="25" font-weight="700" fill="#eef4fc" text-anchor="start">H14 и Core ML  ·  время кадра до возврата на CPU, мс</text>
+<text x="34" y="75" font-size="16" font-weight="400" fill="#b5c9dc" text-anchor="start">M5 Pro   /   RGB8 640 × 480 → 960 × 720   /   по 200 вызовов на режим</text>
+<rect x="34.000" y="103" width="15.000" height="15" fill="#72dbbd"/>
+<text x="58" y="117" font-size="16" font-weight="400" fill="#eef4fc" text-anchor="start">H14 целиком</text>
+<rect x="253.000" y="103" width="15.000" height="15" fill="#ad9bff"/>
+<text x="277" y="117" font-size="16" font-weight="400" fill="#eef4fc" text-anchor="start">Вход</text>
+<rect x="425.000" y="103" width="15.000" height="15" fill="#6bbdfc"/>
+<text x="449" y="117" font-size="16" font-weight="400" fill="#eef4fc" text-anchor="start">Core ML predict</text>
+<rect x="663.000" y="103" width="15.000" height="15" fill="#ffbe77"/>
+<text x="687" y="117" font-size="16" font-weight="400" fill="#eef4fc" text-anchor="start">Выход и Metal-финиш</text>
+<text x="34" y="166" font-size="17" font-weight="700" fill="#eef4fc" text-anchor="start">H14</text>
+<text x="34" y="186" font-size="14" font-weight="400" fill="#b5c9dc" text-anchor="start">MPSGraph</text>
+<rect x="209.000" y="152" width="170.153" height="37" fill="#72dbbd"/>
+<text x="390.15278076912347" y="176" font-size="18" font-weight="700" fill="#eef4fc" text-anchor="start">13,80</text>
+<text x="34" y="234" font-size="17" font-weight="700" fill="#eef4fc" text-anchor="start">CPU_AND_GPU</text>
+<text x="34" y="254" font-size="14" font-weight="400" fill="#b5c9dc" text-anchor="start">GPU</text>
+<rect x="209.000" y="220" width="10.661" height="37" fill="#ad9bff"/>
+<rect x="219.661" y="220" width="227.250" height="37" fill="#6bbdfc"/>
+<text x="333.28631054550493" y="244" font-size="16" font-weight="700" fill="#101c2a" text-anchor="middle">18,44</text>
+<rect x="446.911" y="220" width="169.138" height="37" fill="#ffbe77"/>
+<text x="531.4803597858538" y="244" font-size="16" font-weight="700" fill="#101c2a" text-anchor="middle">13,72</text>
+<text x="627.0493544463004" y="244" font-size="18" font-weight="700" fill="#eef4fc" text-anchor="start">33,02</text>
+<text x="34" y="302" font-size="17" font-weight="700" fill="#eef4fc" text-anchor="start">ALL</text>
+<text x="34" y="322" font-size="14" font-weight="400" fill="#b5c9dc" text-anchor="start">GPU</text>
+<rect x="209.000" y="288" width="10.718" height="37" fill="#ad9bff"/>
+<rect x="219.718" y="288" width="226.521" height="37" fill="#6bbdfc"/>
+<text x="332.9782302522396" y="312" font-size="16" font-weight="700" fill="#101c2a" text-anchor="middle">18,38</text>
+<rect x="446.239" y="288" width="171.448" height="37" fill="#ffbe77"/>
+<text x="531.962409214099" y="312" font-size="16" font-weight="700" fill="#101c2a" text-anchor="middle">13,91</text>
+<text x="628.6862577565082" y="312" font-size="18" font-weight="700" fill="#eef4fc" text-anchor="start">33,15</text>
+<text x="34" y="370" font-size="17" font-weight="700" fill="#eef4fc" text-anchor="start">CPU_AND_NE</text>
+<text x="34" y="390" font-size="14" font-weight="400" fill="#b5c9dc" text-anchor="start">Neural Engine</text>
+<rect x="209.000" y="356" width="10.776" height="37" fill="#ad9bff"/>
+<rect x="219.776" y="356" width="435.071" height="37" fill="#6bbdfc"/>
+<text x="437.3115602581024" y="380" font-size="16" font-weight="700" fill="#101c2a" text-anchor="middle">35,29</text>
+<rect x="654.847" y="356" width="189.153" height="37" fill="#ffbe77"/>
+<text x="749.4234134797749" y="380" font-size="16" font-weight="700" fill="#101c2a" text-anchor="middle">15,34</text>
+<text x="854.9999999999999" y="380" font-size="18" font-weight="700" fill="#eef4fc" text-anchor="start">51,51</text>
+<text x="34" y="444" font-size="15" font-weight="400" fill="#c5d8e8" text-anchor="start">Core ML через Python. В predict входят вызов модели и возврат массива FP32. Меньше — быстрее.</text>
+</g></svg>

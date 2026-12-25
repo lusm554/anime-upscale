@@ -1,0 +1,205 @@
+{
+  "counter": "Energy Model / ANE0",
+  "scope": "system",
+  "modes": {
+    "N": "CPU_AND_NE",
+    "G": "CPU_AND_GPU",
+    "A": "ALL"
+  },
+  "rows": [
+    {
+      "mode": "N",
+      "samples": [
+        {
+          "seconds": 0.35521099995821714,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.3516102919820696,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.3546360000036657,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.35263983393087983,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        }
+      ],
+      "idle": {
+        "seconds": 1.4191434169188142,
+        "millijoules": 0,
+        "milliwatts": 0.0
+      }
+    },
+    {
+      "mode": "G",
+      "samples": [
+        {
+          "seconds": 0.18853837484493852,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.18782962509430945,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.1884409999474883,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.18643004191108048,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        }
+      ],
+      "idle": {
+        "seconds": 0.7554323750082403,
+        "millijoules": 0,
+        "milliwatts": 0.0
+      }
+    },
+    {
+      "mode": "A",
+      "samples": [
+        {
+          "seconds": 0.19918358302675188,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.19587633293122053,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.1957615001592785,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.20158208417706192,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        }
+      ],
+      "idle": {
+        "seconds": 0.7973597089294344,
+        "millijoules": 0,
+        "milliwatts": 0.0
+      }
+    },
+    {
+      "mode": "A",
+      "samples": [
+        {
+          "seconds": 0.1988492081873119,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.1969351249281317,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.19742304203100502,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.18619412486441433,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        }
+      ],
+      "idle": {
+        "seconds": 0.7805451659951359,
+        "millijoules": 0,
+        "milliwatts": 0.0
+      }
+    },
+    {
+      "mode": "G",
+      "samples": [
+        {
+          "seconds": 0.1864142920821905,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.19406400015577674,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.19341499987058342,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.19242150010541081,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        }
+      ],
+      "idle": {
+        "seconds": 0.7706841249018908,
+        "millijoules": 0,
+        "milliwatts": 0.0
+      }
+    },
+    {
+      "mode": "N",
+      "samples": [
+        {
+          "seconds": 0.3548521671909839,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.35838383389636874,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.35781604098156095,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        },
+        {
+          "seconds": 0.35934837511740625,
+          "millijoules": 0,
+          "milliwatts": 0.0
+        }
+      ],
+      "idle": {
+        "seconds": 1.4354294170625508,
+        "millijoules": 0,
+        "milliwatts": 0.0
+      }
+    }
+  ],
+  "frames_per_cycle": 10,
+  "warmup": 10,
+  "input_sha256": [
+    "a8ec85a2f609edcd481573b00f92ca175f847852c8d8f08cdf121792a217ce41",
+    "827f1d425bcf1a9f453dfdb4430a1d07588533911fbb08a6c68cc1c34f99cdef",
+    "26a52271a38ab47fd79ec7b0eee3d3a29f12841aea13606def272169e4565a58",
+    "a03ba3eb0816e0ff71f0ddecfa2759a9d3cd7372b7a42834d2b48acee6ce4c8f",
+    "73e6a0836f05bfc5416591fde7c13f6d0024d34773615a2839ca690dfafc30b1",
+    "49e3cd2049cff2d87bc01f1985cfca5a506a8b8509465a5a4444c633a9240467",
+    "876adffa774dca44fd84b67ee0e94e96e9db72cd2044241493edf0677251c93f",
+    "1238edadc985324bd316b7fff0047e2e96bec0a6d52eec1448ec6ee25120e3e7",
+    "dbd19eb8452843ce3430987e98be204239253e5741a9405df16149c5cc13a2a1",
+    "43f7b1e54cb161bec47c1e5213fdcdc8990d05c1b4e927cb209c9f11cab1bfbc"
+  ]
+}
